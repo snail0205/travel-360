@@ -1,0 +1,329 @@
+<template>
+  <header class="header" :class="{ 'header--hidden': headerHidden }">
+    <div class="container header-inner">
+      <!-- Logo -->
+      <NuxtLink to="/" class="logo">
+        <img
+          src="/images/travel-360-logo.webp"
+          alt="旅遊360 Travel 360 · 灃順集團"
+          class="logo-img"
+        />
+      </NuxtLink>
+
+      <!-- PC 导航（Nuxt UI NavigationMenu） -->
+      <nav class="nav">
+        <UNavigationMenu
+          :items="navItems"
+          orientation="horizontal"
+          highlight
+          color="primary"
+        />
+      </nav>
+
+      <!-- 搜索 & 联系 -->
+      <div class="header-actions">
+        <div class="search-box whatsapp-box">
+          <img src ="/images/whatsapp-link.webp" alt="WhatsApp" />
+          <p class="mg-">WhatsApp 報名: 85267374688</p>
+        </div>
+        <a href="tel:21277577" class="hotline">
+          <span>報名熱線: 2127 7577</span>
+        </a>
+        <button class="menu-toggle" aria-label="選單" @click="menuOpen = !menuOpen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <template v-if="!menuOpen">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </template>
+            <template v-else>
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </template>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 移动端菜单（与 PC 端导航保持一致） -->
+    <transition name="slide">
+      <nav v-if="menuOpen" class="mobile-menu">
+        <NuxtLink
+          v-for="item in navItems"
+          :key="item.label"
+          :to="item.to"
+          class="mobile-link"
+          @click="menuOpen = false"
+        >
+          {{ item.label }}
+        </NuxtLink>
+      </nav>
+    </transition>
+  </header>
+</template>
+
+<script setup lang="ts">
+const route = useRoute()
+const isTourDetail = computed(() => route.path.startsWith('/tour/'))
+
+const navItems = [
+  { label: '首頁', to: '/', exact: true },
+  { label: '旅行團', to: '/category' },
+  { label: '自由行', to: '#' },
+  { label: '郵輪', to: '#' },
+  { label: '簽證', to: '#' },
+  { label: '分行地址', to: '#' },
+  { label: '關於我們', to: '#' }
+]
+
+const menuOpen = ref(false)
+// 移動端產品詳情：頁面頂端顯示 header；向下滑動收起；向上滑動重新顯示
+const headerHidden = useState<boolean>('mobile-detail-header-hidden', () => false)
+let lastScrollY = 0
+
+function handleScroll() {
+  if (!import.meta.client) return
+  const y = Math.max(0, window.scrollY)
+  if (!isTourDetail.value || window.innerWidth > 768 || menuOpen.value) {
+    headerHidden.value = false
+    lastScrollY = y
+    return
+  }
+  if (y <= 8) {
+    headerHidden.value = false
+    lastScrollY = y
+    return
+  }
+  const delta = y - lastScrollY
+  if (delta > 0) headerHidden.value = true
+  else if (delta < 0) headerHidden.value = false
+  lastScrollY = y
+}
+
+function handleHeaderResize() {
+  if (import.meta.client && window.innerWidth > 768) headerHidden.value = false
+}
+
+watch(menuOpen, (val) => {
+  if (import.meta.client) {
+    document.body.style.overflow = val ? 'hidden' : ''
+  }
+  if (val) headerHidden.value = false
+})
+
+watch(() => route.fullPath, () => {
+  headerHidden.value = false
+  if (import.meta.client) lastScrollY = window.scrollY
+})
+
+onMounted(() => {
+  lastScrollY = window.scrollY
+  window.addEventListener('scroll', handleScroll, { passive: true })
+  window.addEventListener('resize', handleHeaderResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', handleScroll)
+  window.removeEventListener('resize', handleHeaderResize)
+  headerHidden.value = false
+  if (import.meta.client) document.body.style.overflow = ''
+})
+</script>
+
+<style scoped>
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--header-height);
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+  z-index: 1000;
+  transition: transform 0.28s ease, box-shadow 0.28s ease;
+  will-change: transform;
+}
+
+.header--hidden {
+  transform: translateY(-105%);
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.header-inner {
+  /* 內容寬度佔整個 header（視口）的 75%，居中 */
+  width: 75%;
+  max-width: none;
+  margin: 0 auto;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.logo-img {
+  height: 52px;
+  width: auto;
+  display: block;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 16px;
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.whatsapp-box {
+  display: inline-flex; /* 或 flex，视你 header 的整体布局而定 */
+  align-items: center;
+  gap: 8px; /* 图片和文字之间的间距，可按需改成 6px / 10px / 12px */
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+
+.search-input {
+  width: 220px;
+  padding: 9px 14px 9px 38px;
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  font-size: 0.8125rem;
+  background: var(--color-bg);
+  transition: var(--transition);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  background: #fff;
+  width: 260px;
+}
+
+.hotline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.hotline svg {
+  width: 18px;
+  height: 18px;
+}
+
+.menu-toggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.menu-toggle svg {
+  width: 24px;
+  height: 24px;
+  color: var(--color-text);
+}
+
+.mobile-menu {
+  position: fixed;
+  top: var(--header-height);
+  left: 0;
+  right: 0;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-link {
+  padding: 14px 16px;
+  font-size: 1rem;
+  border-radius: 10px;
+  color: var(--color-text);
+}
+
+.mobile-link:hover {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.slide-enter-active,
+.slide-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-enter-from,
+.slide-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+@media (max-width: 1024px) {
+  /* 移動端：內容滿寬，僅保留「左側 LOGO + 右側漢堡菜單」 */
+  .header-inner {
+    width: 100%;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .search-box,
+  .hotline {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: flex;
+  }
+}
+
+@media (max-width: 768px) {
+  .header {
+    height: var(--header-height-mobile);
+  }
+
+  .logo-img {
+    height: 40px;
+  }
+
+  .mobile-menu {
+    top: var(--header-height-mobile);
+  }
+
+}
+</style>

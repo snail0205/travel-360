@@ -1,0 +1,5 @@
+{
+  "devDependencies": {
+    "@nuxt/fonts": "^1.2.2"
+  }
+}

@@ -1,0 +1,107 @@
+<template>
+  <!-- 封面图自带海报文案与价格，不叠加任何 HTML 文案/角标 -->
+  <NuxtLink :to="`/tour/${tour.id}`" class="short-card">
+    <div class="short-card__cover">
+      <img :src="tour.imageUrl" :alt="tour.title" loading="lazy" />
+    </div>
+
+    <div class="short-card__body">
+      <p class="short-card__schedule">{{ tour.departureSchedule }}</p>
+      <h3 class="short-card__title">{{ tour.title }}</h3>
+
+      <div class="short-card__meta">
+        <span class="short-card__code">團號:{{ tour.tourCode }}</span>
+        <span class="short-card__price">{{ tour.days }}天 ${{ tour.price }}+</span>
+      </div>
+    </div>
+  </NuxtLink>
+</template>
+
+<script setup lang="ts">
+import type { ShortTour } from '~/data/tours'
+
+defineProps<{ tour: ShortTour }>()
+</script>
+
+<style scoped>
+.short-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: var(--transition);
+}
+
+.short-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--color-border-light);
+  box-shadow: var(--shadow-md);
+}
+
+.short-card__cover {
+  /* 8 张封面图比例一致（1600×1183 ≈ 1.35:1），按原比例展示不裁切图上的团号与价格 */
+  aspect-ratio: 1600 / 1183;
+  background: #eef1f5;
+}
+
+.short-card__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.short-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+}
+
+/* 第 1 行：出發時間 */
+.short-card__schedule {
+  margin-bottom: 6px;
+  font-size: 0.8125rem;
+  color: var(--color-accent);
+}
+
+/* 第 2 行：產品標題（最多 3 行） */
+.short-card__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 12px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+/* 第 3 行：團號 + 天數價格 */
+.short-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.short-card__code {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.short-card__price {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+</style>

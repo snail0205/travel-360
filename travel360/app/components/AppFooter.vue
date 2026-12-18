@@ -1,0 +1,348 @@
+<template>
+  <footer class="footer" :class="{ 'footer--tour-detail': isTourDetail }">
+    <div class="container">
+      <!-- 上半部：左側導航分欄 + 右側聯絡／社交 -->
+      <div class="footer-main">
+        <nav class="footer-nav" aria-label="頁尾導航">
+          <div v-for="group in navGroups" :key="group.title" class="footer-col">
+            <h4>{{ group.title }}</h4>
+            <NuxtLink
+              v-for="item in group.items"
+              :key="item.label"
+              :to="item.to"
+              class="footer-link"
+            >
+              {{ item.label }}
+            </NuxtLink>
+          </div>
+        </nav>
+
+        <div class="footer-contact">
+          <a
+            v-for="c in contacts"
+            :key="c.label"
+            :href="c.href"
+            class="contact-row"
+            v-bind="c.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {}"
+          >
+            <span class="contact-row__icon">
+              <img v-if="c.img" :src="c.img" :alt="c.label" />
+              <UIcon v-else :name="c.icon ?? 'i-lucide-phone'" />
+            </span>
+            <span class="contact-row__label">{{ c.label }}</span>
+            <span class="contact-row__value">{{ c.value }}</span>
+          </a>
+
+          <div class="footer-socials">
+            <a
+              v-for="social in socials"
+              :key="social.name"
+              :href="social.href"
+              class="social"
+              :aria-label="social.name"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <img :src="social.icon" :alt="social.name" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下半部：牌照／版權 · 品牌 Logo · 條款 -->
+      <div class="footer-bottom">
+        <div class="footer-bottom__legal">
+          <p>旅行代理商牌照號碼：354516</p>
+          <p>© 2026 旅遊360 灃順集團 版權所有</p>
+        </div>
+
+        <NuxtLink to="/" class="footer-bottom__logo" aria-label="旅遊360 首頁">
+          <img
+            src="/images/travel-360-logo.webp"
+            alt="旅遊360 Travel 360 · 灃順集團"
+          />
+        </NuxtLink>
+
+        <div class="footer-bottom__links">
+          <a href="#">《用戶協議》</a>
+          <a href="#">《隱私政策》</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</template>
+
+<script setup lang="ts">
+const route = useRoute()
+const isTourDetail = computed(() => route.path.startsWith('/tour/'))
+
+interface Contact {
+  label: string
+  value: string
+  href: string
+  img?: string
+  icon?: string
+}
+
+// WhatsApp 報名連結沿用側邊欄既有參數
+const whatsappHref =
+  'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
+
+const contacts: Contact[] = [
+  { label: 'WhatsApp 報名', value: '85267374688', href: whatsappHref, img: '/images/whatsapp-link.webp' },
+  { label: '報名熱線', value: '2127 7577', href: 'tel:21277577', icon: 'i-lucide-phone' }
+]
+
+const socials = [
+  { name: 'Facebook', href: 'https://www.facebook.com/trave360', icon: '/images/facebook-icon.webp' },
+  { name: 'YouTube', href: 'https://www.youtube.com/@360Travel-e1q', icon: '/images/youtube-icon.webp' },
+  { name: 'Instagram', href: 'https://www.instagram.com/fusongroup360', icon: '/images/instagram-icon.webp' },
+  { name: 'WeChat', href: '#', icon: '/images/wechat-icon.webp' }
+]
+
+// 導航分欄：沿用站內既有連結與分類
+const navGroups = [
+  {
+    title: '產品與服務',
+    items: [
+      { label: '旅行團', to: '/category' },
+      { label: '中國長線', to: '/category?cat=china-long' },
+      { label: '廣東短線', to: '/category?cat=guangdong' },
+      { label: '亞洲旅遊', to: '/category?cat=asia' },
+      { label: '長線團', to: '/category?cat=long-haul' },
+      { label: '豪華郵輪', to: '/category?cat=cruise' }
+    ]
+  },
+  {
+    title: '服務項目',
+    items: [
+      { label: '自由行', to: '/category?cat=free' },
+      { label: '景點門票', to: '/category?cat=ticket' },
+      { label: '簽證服務', to: '/category?cat=visa' },
+      { label: '私人包團', to: '#' },
+      { label: '商務考察', to: '#' }
+    ]
+  },
+  {
+    title: '關於我們',
+    items: [
+      { label: '公司簡介', to: '#' },
+      { label: '分行地址', to: '#' },
+      { label: '加盟合作', to: '#' },
+      { label: '加入我們', to: '#' },
+      { label: '常見問題', to: '/faq' },
+      { label: '聯絡我們', to: '#' }
+    ]
+  }
+]
+</script>
+
+<style scoped>
+.footer {
+  margin-top: 80px;
+  background: #fff;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-light);
+}
+
+/* ===== 上半部 ===== */
+.footer-main {
+  display: flex;
+  justify-content: space-between;
+  gap: 48px;
+  padding: 48px 0 40px;
+}
+
+.footer-nav {
+  display: flex;
+  flex: 1;
+  gap: 56px;
+  min-width: 0;
+}
+
+.footer-col h4 {
+  margin-bottom: 16px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.footer-link {
+  display: block;
+  padding: 5px 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-light);
+  transition: var(--transition);
+}
+
+.footer-link:hover {
+  color: var(--color-primary);
+  transform: translateX(3px);
+}
+
+/* 聯絡方式：WhatsApp 報名 / 報名熱線 */
+.footer-contact {
+  flex-shrink: 0;
+  width: 330px;
+}
+
+.contact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  transition: var(--transition);
+}
+
+.contact-row:hover {
+  color: var(--color-primary);
+}
+
+.contact-row__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  font-size: 1.125rem;
+  color: #25d366;
+}
+
+.contact-row__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.contact-row__label {
+  font-size: 0.875rem;
+}
+
+.contact-row__value {
+  margin-left: auto;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+/* 社交媒體 */
+.footer-socials {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.social img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.social {
+  border-radius: 50%;
+  transition: var(--transition);
+}
+
+.social:hover {
+  transform: translateY(-2px);
+}
+
+/* ===== 下半部 ===== */
+.footer-bottom {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 0 28px;
+  border-top: 1px solid var(--color-border);
+}
+
+.footer-bottom__legal {
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.footer-bottom__logo {
+  justify-self: center;
+}
+
+.footer-bottom__logo img {
+  display: block;
+  height: 46px;
+  width: auto;
+}
+
+.footer-bottom__links {
+  justify-self: end;
+  display: flex;
+  gap: 12px;
+  font-size: 0.75rem;
+}
+
+.footer-bottom__links a {
+  transition: var(--transition);
+}
+
+.footer-bottom__links a:hover {
+  color: var(--color-primary);
+}
+
+/* ===== 響應式 ===== */
+@media (max-width: 1024px) {
+  .footer-main {
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .footer-nav {
+    flex-wrap: wrap;
+    gap: 32px 40px;
+  }
+
+  .footer-col {
+    flex: 1 1 28%;
+  }
+
+  .footer-contact {
+    width: 100%;
+    max-width: 420px;
+  }
+}
+
+@media (max-width: 768px) {
+  .footer-main {
+    padding: 36px 0 28px;
+  }
+
+  .footer-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 24px;
+  }
+
+  .footer-bottom {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+
+  .footer-bottom__legal,
+  .footer-bottom__links {
+    justify-self: center;
+  }
+
+  .footer-bottom__logo {
+    order: -1;
+  }
+
+  /* 產品詳情頁移動端不展示多欄網站頁尾，改用底部操作欄承載行動入口 */
+  .footer--tour-detail {
+    display: none;
+  }
+}
+</style>
