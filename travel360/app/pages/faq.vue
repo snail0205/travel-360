@@ -4,7 +4,8 @@
     <div class="page-hero">
       <div class="container">
         <h1 class="page-title">常見問題</h1>
-        <p class="page-subtitle">報名預訂、付款方式、行程變動、證件保險與售後服務，一次看清</p>
+        <p class="page-subtitle">報名預訂、付款安排、行程變動、證件保險與售後服務，一次看清</p>
+        <p class="page-note">本頁為示範內容，實際報名、付款及行程安排以客服確認為準。</p>
       </div>
     </div>
 
@@ -41,7 +42,7 @@ useHead({
 })
 
 useSeoMeta({
-  description: '旅遊360 常見問題：報名及預訂流程、付款方式（FPS／PayMe／信用卡）、出團通知、更改轉名與退款、颱風及黑雨安排、旅遊保險、證件要求，以及企業學校私人包團客製化服務。'
+  description: '旅遊360 常見問題：報名及預訂流程、付款安排、出團通知、更改轉名與退款、颱風及黑雨安排、旅遊保險、證件要求，以及企業學校私人包團查詢。'
 })
 </script>
 
@@ -62,6 +63,12 @@ useSeoMeta({
 .page-subtitle {
   font-size: 1rem;
   opacity: 0.9;
+}
+
+.page-note {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  opacity: 0.82;
 }
 
 @media (max-width: 768px) {
