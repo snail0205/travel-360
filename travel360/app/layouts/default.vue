@@ -9,6 +9,8 @@
     <MobileBottomNav />
     <!-- 移動端全局吸附式 WhatsApp 按鈕 -->
     <MobileWhatsAppFab />
+    <!-- 桌機全局 WhatsApp 按鈕 -->
+    <DesktopWhatsAppFab />
   </div>
 </template>
 

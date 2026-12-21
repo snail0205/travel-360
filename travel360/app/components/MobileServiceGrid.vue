@@ -23,9 +23,9 @@
 const services = [
   { label: '機票', icon: 'i-lucide-plane', bg: '#e6f0ff', color: '#2563eb', to: '/category?cat=free' },
   { label: '酒店', icon: 'i-lucide-building-2', bg: '#e5f7ef', color: '#0f9d58', to: '/category?cat=free' },
-  { label: '郵輪', icon: 'i-lucide-ship', bg: '#efe8ff', color: '#7c3aed', to: '/category?cat=cruise' },
+  { label: '高鐵', icon: 'i-lucide-train-front', bg: '#efe8ff', color: '#7c3aed', to: '/high-speed-rail' },
   { label: '旅行團', icon: 'i-lucide-users', bg: '#ffe8ec', color: '#e23744', to: '/category' },
-  { label: '自由行', icon: 'i-lucide-luggage', bg: '#e6f4ff', color: '#0ea5e9', to: '/category?cat=free' },
+  { label: '廣東短線', icon: 'i-lucide-luggage', bg: '#e6f4ff', color: '#0ea5e9', to: '/#guangdong' },
   { label: '當地參團', icon: 'i-lucide-map-pin', bg: '#fff0e4', color: '#f97316', to: '/category' },
   { label: '訂製包團', icon: 'i-lucide-sliders-horizontal', bg: '#ecebff', color: '#6366f1', to: '/category' },
   { label: '高鐵票', icon: 'i-lucide-train-front', bg: '#e2f6f9', color: '#0891b2', to: '/category?cat=china-long' },

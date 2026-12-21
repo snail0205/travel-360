@@ -353,6 +353,8 @@ const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
 useHead(() => ({
   title: guide.value ? `${guide.value.title} | 旅遊360 旅遊攻略` : '攻略不存在',
+  // 文章詳情頁維持原閱讀字級（不隨全站放大），確保長文閱讀舒適
+  htmlAttrs: { style: '--root-font-size: 20px' },
   script: [
     {
       type: 'application/ld+json',

@@ -4,8 +4,8 @@
       <h2 v-if="title" class="faq-section__title">{{ title }}</h2>
 
       <div class="faq-section__list">
-        <div v-for="(group, groupIndex) in groups" :key="group.category" class="faq-section__group">
-          <h3 class="faq-section__category">{{ group.category }}</h3>
+        <div v-for="(group, groupIndex) in groups" :key="group.category || groupIndex" class="faq-section__group">
+          <h3 v-if="group.category" class="faq-section__category">{{ group.category }}</h3>
           <UAccordion
             :items="itemsOf(group)"
             :default-value="groupIndex === 0 ? '0' : undefined"

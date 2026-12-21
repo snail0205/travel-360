@@ -38,13 +38,17 @@
     'PingFang HK', 'Microsoft YaHei', Roboto, Helvetica, Arial, sans-serif;
 
   --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 全站基準字級：所有 rem 尺寸（字體、內距、卡片等）皆以此換算。
+     文章詳情頁（/guide/{id}）會覆寫此變數，維持原閱讀字級。 */
+  --root-font-size: 22px;
 }
 
 /* ========== Base ========== */
 /* 基础 reset 交给 Tailwind preflight，避免未分层的全局样式覆盖 Nuxt UI 工具类 */
 @layer base {
   html {
-    font-size: 20px;
+    font-size: var(--root-font-size);
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
   }

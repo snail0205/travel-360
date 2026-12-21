@@ -33,8 +33,6 @@ export const categories: Category[] = [
   { id: 'guangdong', name: '廣東短線', icon: '🌆', desc: '鄰近地區輕鬆遊', color: '#27ae60', count: 86 },
   { id: 'asia', name: '精彩亞洲', icon: '🌏', desc: '鄰國風情體驗', color: '#f39c12', count: 156 },
   { id: 'long-haul', name: '精選長線', icon: '✈️', desc: '環球精選路線', color: '#9b59b6', count: 92 },
-  { id: 'cruise', name: '豪華郵輪', icon: '🚢', desc: '海上度假體驗', color: '#1abc9c', count: 34 },
-  { id: 'free', name: '自由行', icon: '🧳', desc: '機票+酒店組合', color: '#e67e22', count: 210 },
   { id: 'ticket', name: '景點門票', icon: '🎫', desc: '熱門景點優惠', color: '#e74c3c', count: 178 },
   { id: 'visa', name: '簽證服務', icon: '📋', desc: '各國簽證代辦', color: '#34495e', count: 45 }
 ]
@@ -393,6 +391,47 @@ export const catalogTours: CatalogTour[] = catalogSources.flatMap(source =>
       : undefined
   }))
 )
+
+// ===== 高鐵系列（/high-speed-rail 分類頁） =====
+// 說明：旅行社不設自由行與郵輪，官網導航改以「廣東短線」與「高鐵」為主；
+// 高鐵系列頁的產品直接由產品目錄篩出含「高鐵」標籤的線路，避免維護兩份資料。
+export interface RailTour extends CatalogTour {
+  /** 出發狀態：已成團 / 快將成團 / 尚餘少量 */
+  status: string
+  /** 卡片顯示的最近出發日期 */
+  nextDeparture: string
+  /** 封面左上角標籤 */
+  badge: string
+}
+
+const RAIL_META: Record<string, { status: string; nextDeparture: string; badge: string }> = {
+  LGX100: { status: '已成團', nextDeparture: '08/01/2027', badge: '高鐵團' },
+  LHB066: { status: '已成團', nextDeparture: '24/12/2026', badge: '聖誕專船' },
+  LHB066KK: { status: '快將成團', nextDeparture: '24/12/2026', badge: '聖誕專船' },
+  LCQ013HK: { status: '已成團', nextDeparture: '05/01/2027', badge: '純玩高鐵' },
+  LLGX009: { status: '快將成團', nextDeparture: '14/01/2027', badge: '賞櫻高鐵' },
+  AAYN003: { status: '尚餘少量', nextDeparture: '13/01/2027', badge: '跨省高鐵' },
+  LYN914: { status: '已成團', nextDeparture: '19/01/2027', badge: '北越高鐵' }
+}
+
+export const railTours: RailTour[] = catalogTours
+  .filter(tour => tour.services.includes('高鐵'))
+  .map(tour => ({
+    ...tour,
+    status: RAIL_META[tour.id]?.status ?? '快將成團',
+    nextDeparture: RAIL_META[tour.id]?.nextDeparture ?? '天天出發',
+    badge: RAIL_META[tour.id]?.badge ?? '高鐵團'
+  }))
+
+// 高鐵系列推廣輪播：圖片為臨時佔位圖，待換成正式宣傳海報後即可直接替換 imageUrl
+export const railPromos = [
+  { id: 1, image: '/images/rail-promo-1.webp', title: '桂林灕江山水高鐵之旅' },
+  { id: 2, image: '/images/rail-promo-2.webp', title: '貴州黃果樹瀑布與苗寨梯田' },
+  { id: 3, image: '/images/rail-promo-3.webp', title: '高鐵商務座舒適跨省體驗' },
+  { id: 4, image: '/images/rail-promo-4.webp', title: '長江三峽紅楓高鐵純玩6天' },
+  { id: 5, image: '/images/rail-promo-5.webp', title: '重慶山城夜景與穿樓輕軌' },
+  { id: 6, image: '/images/rail-promo-6.webp', title: '越南下龍灣跨省高鐵6天' }
+]
 
 // ===== 出行全攻略 =====
 // 攻略正文采用「图 + 文」混排的博客结构：章节 -> 段落 / 列表 / 图片 / 表格 / 资料来源
@@ -1269,26 +1308,55 @@ function toEnglish(token: string): string {
 type DetailOverride = Partial<
   Pick<
     TourDetail,
-    'tags' | 'highlights' | 'meetingPoint' | 'overview' | 'itinerary' | 'inclusions' | 'exclusions' | 'notes' | 'dates'
+    'gallery' | 'tags' | 'highlights' | 'meetingPoint' | 'overview' | 'itinerary' | 'inclusions' | 'exclusions' | 'notes' | 'dates'
   >
 >
 
-/** 河源葉園溫泉 2 天團：平日 HK$299、週末 HK$399（大小同價） */
-const HEYUAN_DATES: TourDetail['dates'] = (() => {
+/** 依「平日／週末」雙價生成出發日期（示範數據） */
+function seasonDates(start: string, end: string, weekdayPrice: number, weekendPrice: number): TourDetail['dates'] {
+  const parse = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    return new Date(y!, m! - 1, d!)
+  }
   const list: TourDetail['dates'] = []
-  const cursor = new Date(2026, 11, 19)
-  const last = new Date(2027, 0, 31)
+  const cursor = parse(start)
+  const last = parse(end)
   while (cursor <= last) {
     const weekday = cursor.getDay()
     list.push({
       date: `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`,
-      price: weekday === 0 || weekday === 6 ? 399 : 299,
+      price: weekday === 0 || weekday === 6 ? weekendPrice : weekdayPrice,
       available: true
     })
     cursor.setDate(cursor.getDate() + 1)
   }
   return list
-})()
+}
+
+/** 河源葉園溫泉 2 天團：平日 HK$299、週末 HK$399（大小同價） */
+const HEYUAN_DATES = seasonDates('2026-12-19', '2027-01-31', 299, 399)
+
+/** 廣東短線團共用備註（官方備註須知） */
+const GD_NOTES: string[] = [
+  '團費未包旅遊服務費每天 HK$80/人（已包括導遊及司機），請客人必須於完團時繳交指定金額之旅遊服務費。',
+  '行程、膳食、酒店的安排次序以接待社為準，如有變動，恕不另行通知。',
+  '所住酒店在未獲有關單位按國家規定的標準正式評級期間，本社以「五星標準」或「四星標準」標示酒店級數，以便客人參考；請客人自備泳衣泳褲方可進入 SPA 或溫泉泳池區域；因季節性、清潔、特殊情況關閉 SPA 或溫泉泳池不作另行通知。',
+  '團隊在旅途中因車輛機械故障、塞車、輪渡取消等不可抗力因素導致行程影響或延誤，我社將不作任何性質補償，如產生費用將由旅客自付。',
+  '大陸人士報名：須繳付 HK$50 國內人士附加費。',
+  '此團不設香港領隊隨團出發。',
+  '團費價格會因應旺季日子及當地供應商價格調整，一切價格以報名時為準。',
+  '確保消費權益，詳情請閱讀收據、報名及責任細則。'
+]
+
+/** 廣東短線團共用不包項目 */
+const GD_EXCLUSIONS: string[] = [
+  '旅遊服務費每位每天 HK$80（已包括導遊及司機，完團時繳交）',
+  '大陸人士報名附加費 HK$50',
+  '行程表外之自選活動及收費項目費用',
+  '酒店房內消費及洗衣服務',
+  '個人旅遊保險',
+  '因不可抗力因素（機械故障、塞車、輪渡取消等）而產生之額外費用'
+]
 
 const DETAIL_OVERRIDES: Record<string, DetailOverride> = {
   CHY140: {
@@ -1459,6 +1527,907 @@ const DETAIL_OVERRIDES: Record<string, DetailOverride> = {
       '確保消費權益，詳情請閱讀收據、報名及責任細則。'
     ],
     dates: HEYUAN_DATES
+  },
+  // 江門 3 天 · 兩晚連住臺山《喜運來溫泉度假村》；平日 HK$459／週末 HK$599
+  CJM093: {
+    tags: ['溫泉', '純玩', '美食'],
+    highlights: [
+      '純玩團 · 不設旅遊購物點',
+      '兩晚連住臺山《喜運來溫泉度假村》',
+      '任浸富硒溫泉「廣東第一泉」· 超過 20 多個園林大溫泉',
+      '品嚐【馳名臺山五味鵝】· 招牌荔枝柴燒雞',
+      '暢遊五邑最大海味乾貨市場'
+    ],
+    meetingPoint: '08:30 福田口岸（11 號門外）/ 09:30 深圳灣口岸',
+    gallery: ['/images/jiangmen-1.webp', '/images/jiangmen-2.webp', '/images/river-1.webp', '/images/heyuan-detail-1.webp'],
+    overview: {
+      image: '/images/river-1.webp',
+      features: [
+        {
+          icon: 'i-lucide-sparkles',
+          title: '純玩享受 · 不設購物點',
+          points: [
+            '純玩團！不設旅遊購物點',
+            '不設自費門票，真正享受旅遊樂趣',
+            '此團不設香港領隊隨團出發'
+          ]
+        },
+        {
+          icon: 'i-lucide-waves',
+          title: '兩晚連住 · 喜運來溫泉度假村',
+          points: [
+            '無限任浸富硒溫泉（被譽為「廣東第一泉」），有超過 20 多個園林大溫泉',
+            '尊享酒店恆溫泳池、親親魚療、納米汗蒸',
+            '特色「以色列鹽浴」（包體驗壹次）',
+            '可加 HK$200/間/2 晚升級入住新裝修 3 號樓客房（帶浴缸式泡池，只有大床）'
+          ]
+        },
+        {
+          icon: 'i-lucide-utensils',
+          title: '品嚐美食 · 招牌佳餚',
+          points: [
+            '午餐：招牌七彩撈雞 + 馳名飄香黃鱔飯',
+            '晚餐：招牌荔枝柴燒雞（每圍 2 只）',
+            '第二天午餐：客家鹹香雞 + 春砂仁燜山泉吊水鯇魚',
+            '第三天午餐：馳名臺山五味鵝'
+          ]
+        },
+        {
+          icon: 'i-lucide-map-pin',
+          title: '暢遊景點 · 五邑海味市場',
+          points: [
+            '五邑最大海味乾貨市場',
+            '下午茶：地道陳皮綠豆沙',
+            '臺山《喜運來溫泉度假村》網紅溫泉打卡'
+          ]
+        }
+      ]
+    },
+    itinerary: [
+      {
+        day: 1,
+        title: '深圳集合 · 臺山喜運來溫泉度假村',
+        route: ['深圳指定關口', '臺山《喜運來溫泉度假村》', '富硒溫泉「廣東第一泉」', '招牌荔枝柴燒雞晚宴'],
+        routeEn: ['Shenzhen Border', 'Xiyunlai Hot Spring Resort', 'Selenium Hot Spring', 'Lychee-wood Roast Chicken Dinner'],
+        image: '/images/jiangmen-1.webp',
+        meals: {
+          breakfast: '—',
+          lunch: '招牌七彩撈雞 + 馳名飄香黃鱔飯',
+          dinner: '招牌荔枝柴燒雞（每圍 2 只）'
+        },
+        hotel: '臺山《喜運來溫泉度假村》（1 號樓客房）',
+        content: '早上於深圳指定關口集合，乘旅遊車前往臺山，午餐品嚐【招牌七彩撈雞 + 馳名飄香黃鱔飯】。餐後入住臺山《喜運來溫泉度假村》（1 號樓客房），無限任浸富硒溫泉（被譽為「廣東第一泉」，有超過 20 多個園林大溫泉），並尊享酒店恆溫泳池、親親魚療、納米汗蒸及特色「以色列鹽浴」（包體驗壹次）。晚上享用【招牌荔枝柴燒雞（每圍 2 只）】，餐後可繼續享受酒店各項溫泉設施。',
+        note: '酒店設施開放時間以酒店當日公佈為準，如遇不可抗力因素導致不能使用，恕我社不另行通知及不作任何補償。',
+        segments: [
+          {
+            kind: 'transport',
+            period: '交通 · 上午',
+            duration: '行駛時長：約2小時30分鐘',
+            text: '深圳指定關口集合出發，乘旅遊車前往臺山'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【招牌七彩撈雞 + 馳名飄香黃鱔飯】'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '臺山《喜運來溫泉度假村》（1 號樓客房）',
+            score: 4.7,
+            type: '豪華型',
+            images: ['/images/heyuan-hotel.webp'],
+            desc: '無限任浸富硒溫泉（被譽為「廣東第一泉」），有超過 20 多個園林大溫泉；尊享酒店恆溫泳池、親親魚療、納米汗蒸及特色「以色列鹽浴」（包體驗壹次）。'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '富硒溫泉 · 親親魚療 · 以色列鹽浴',
+            ticket: '已含體驗壹次',
+            score: 4.7,
+            images: ['/images/river-1.webp'],
+            duration: '活動時長：約2小時',
+            desc: '任浸富硒溫泉，並可享恆溫泳池、親親魚療、納米汗蒸及特色「以色列鹽浴」。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【招牌荔枝柴燒雞（每圍 2 只）】，餐後可繼續享受酒店溫泉設施'
+          }
+        ]
+      },
+      {
+        day: 2,
+        title: '酒店自助早餐 · 繼續享受溫泉設施',
+        route: ['臺山《喜運來溫泉度假村》', '富硒溫泉', '客家鹹香雞午宴'],
+        routeEn: ['Xiyunlai Hot Spring Resort', 'Selenium Hot Spring', 'Hakka Salted-chicken Lunch'],
+        image: '/images/jiangmen-2.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '客家鹹香雞 + 春砂仁燜山泉吊水鯇魚',
+          dinner: '敬請自理'
+        },
+        hotel: '臺山《喜運來溫泉度假村》',
+        content: '於酒店享用自助早餐後，繼續享用酒店設施。午餐品嚐【客家鹹香雞 + 春砂仁燜山泉吊水鯇魚】，午後連住臺山《喜運來溫泉度假村》，無限任浸富硒溫泉，並尊享酒店恆溫泳池、親親魚療、納米汗蒸等設施。晚餐敬請自理，可自由品嚐地道美食。',
+        note: '酒店設施開放時間以酒店當日公佈為準，如遇不可抗力因素導致不能使用，恕我社不另行通知及不作任何補償。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設施'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【客家鹹香雞 + 春砂仁燜山泉吊水鯇魚】'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '臺山《喜運來溫泉度假村》（連住）',
+            score: 4.7,
+            type: '豪華型',
+            images: ['/images/heyuan-hotel.webp'],
+            desc: '連住一晚，無限任浸富硒溫泉，尊享酒店恆溫泳池、親親魚療、納米汗蒸等設施。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '晚餐敬請自理，自由品嚐地道美食'
+          }
+        ]
+      },
+      {
+        day: 3,
+        title: '馳名臺山五味鵝 · 五邑海味乾貨市場 · 返程深圳',
+        route: ['臺山《喜運來溫泉度假村》', '五邑海味乾貨市場', '深圳關口'],
+        routeEn: ['Xiyunlai Hot Spring Resort', 'Wuyi Dried Seafood Market', 'Shenzhen Border'],
+        image: '/images/river-1.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '馳名臺山五味鵝',
+          afternoonTea: '地道陳皮綠豆沙',
+          dinner: '—'
+        },
+        hotel: '—',
+        content: '於酒店享用自助早餐後，繼續享用酒店設施，約 12:00 離開。午餐品嚐【馳名臺山五味鵝】，隨後安排下午茶【地道陳皮綠豆沙】，並暢遊五邑最大海味乾貨市場，選購各式地道海味乾貨。遊畢乘旅遊車返回深圳關口送團，結束愉快旅程。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設施，約 12:00 離開'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【馳名臺山五味鵝】'
+          },
+          {
+            kind: 'meal',
+            period: '下午茶 · 下午',
+            text: '地道陳皮綠豆沙'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '五邑最大海味乾貨市場',
+            ticket: '無需門票',
+            score: 4.5,
+            images: ['/images/jiangmen-2.webp'],
+            duration: '活動時長：約1小時',
+            desc: '暢遊五邑最大海味乾貨市場，選購各式地道海味乾貨。'
+          },
+          {
+            kind: 'transport',
+            period: '交通 · 下午',
+            text: '乘旅遊車返回深圳關口送團，結束愉快旅程'
+          }
+        ]
+      }
+    ],
+    inclusions: [
+      '行程所列之往返交通及當地旅遊車接送',
+      '兩晚臺山《喜運來溫泉度假村》住宿（1 號樓客房，標準雙人房，兩人一房）',
+      '行程所列膳食（招牌七彩撈雞、荔枝柴燒雞、客家鹹香雞、馳名臺山五味鵝、酒店自助早餐等）',
+      '行程所列景點第一道門票（喜運來溫泉、以色列鹽浴體驗壹次）',
+      '專業導遊及司機服務',
+      '旅行社責任保險'
+    ],
+    exclusions: GD_EXCLUSIONS,
+    notes: GD_NOTES,
+    dates: seasonDates('2026-12-20', '2027-03-31', 459, 599)
+  },
+  // 惠州 2 天 · 羅浮山五星《嘉寶田森林溫泉度假酒店》；平日 HK$299／週末 HK$359
+  CHZ307: {
+    tags: ['溫泉', '純玩', '五星酒店'],
+    highlights: [
+      '純玩團 · 不設旅遊購物點',
+      '入住羅浮山五星《嘉寶田森林溫泉度假酒店》',
+      '任浸五十多個主題養生溫泉',
+      '品嚐【羅浮山馳名土窯雞】',
+      '打卡景點：明清古村落'
+    ],
+    meetingPoint: '09:00 深圳灣口岸 / 10:00 福田口岸（11 號門外）',
+    gallery: ['/images/huizhou-1.webp', '/images/huizhou-2.webp', '/images/huizhou-3.webp', '/images/river-1.webp'],
+    overview: {
+      image: '/images/river-1.webp',
+      features: [
+        {
+          icon: 'i-lucide-sparkles',
+          title: '純玩享受 · 不設購物點',
+          points: [
+            '純玩團！不設旅遊購物點',
+            '不設自費門票，真正享受旅遊樂趣',
+            '此團不設香港領隊隨團出發'
+          ]
+        },
+        {
+          icon: 'i-lucide-bed-double',
+          title: '尊貴入住 · 嘉寶田森林溫泉度假酒店',
+          points: [
+            '羅浮山五星標準酒店，藏身羅浮山天然氧吧',
+            '任浸五十多個主題養生溫泉',
+            '露天溫泉水含氟、偏矽酸、氫等醫療熱礦成分',
+            '欖球、乒乓球、麻將、KTV 任玩（數量有限，先到先得）'
+          ]
+        },
+        {
+          icon: 'i-lucide-utensils',
+          title: '品嚐美食 · 招牌佳餚',
+          points: [
+            '午餐：溫泉滋味宴',
+            '晚餐：溫泉養生宴',
+            '第二天午餐：羅浮山馳名土窯雞',
+            '特別安排：暖心宵夜'
+          ]
+        },
+        {
+          icon: 'i-lucide-map-pin',
+          title: '打卡景點 · 慢活溫泉',
+          points: [
+            '明清古村落',
+            '遠離市區喧囂，慢活歎溫泉、養生放鬆'
+          ]
+        }
+      ]
+    },
+    itinerary: [
+      {
+        day: 1,
+        title: '深圳集合 · 羅浮山嘉寶田森林溫泉度假酒店',
+        route: ['深圳指定口岸', '惠州', '嘉寶田森林溫泉度假酒店', '溫泉養生宴'],
+        routeEn: ['Shenzhen Border', 'Huizhou', 'Jiabaotian Forest Hot Spring Resort', 'Hot Spring Wellness Banquet'],
+        image: '/images/huizhou-1.webp',
+        meals: {
+          breakfast: '—',
+          lunch: '溫泉滋味宴',
+          dinner: '溫泉養生宴'
+        },
+        hotel: '惠州《嘉寶田森林溫泉度假酒店》',
+        content: '早上於深圳指定口岸集合出發，乘旅遊車前往惠州，午餐品嚐【溫泉滋味宴】。餐後入住羅浮山五星《嘉寶田森林溫泉度假酒店》，無限次任浸超 50 個露天溫泉（溫泉水含氟、偏矽酸、氫等醫療熱礦成分），並可任玩欖球、乒乓球（數量有限，先到先得）。晚上享用【溫泉養生宴】，餐後可任打麻將、歡唱 KTV（數量有限，先到先得），酒店更特別安排暖心宵夜。',
+        note: '酒店部分設備設施收費情況及開放時間、溫泉池開放數量以酒店當日公佈為準，恕我社不另行通知。',
+        segments: [
+          {
+            kind: 'transport',
+            period: '交通 · 上午',
+            duration: '行駛時長：約2小時',
+            text: '深圳指定口岸集合出發，乘旅遊車前往惠州'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【溫泉滋味宴】'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '惠州《嘉寶田森林溫泉度假酒店》',
+            score: 4.8,
+            type: '五星標準',
+            images: ['/images/huizhou-1.webp'],
+            desc: '藏身羅浮山天然氧吧，任浸五十多個主題養生溫泉，溫泉水含氟、偏矽酸、氫等醫療熱礦成分；設欖球、乒乓球、麻將、KTV 等（數量有限，先到先得）。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【溫泉養生宴】，餐後可任打麻將、歡唱 KTV（數量有限，先到先得）'
+          },
+          {
+            kind: 'meal',
+            period: '宵夜 · 晚上',
+            text: '特別安排：暖心宵夜'
+          }
+        ]
+      },
+      {
+        day: 2,
+        title: '羅浮山馳名土窯雞 · 明清古村落 · 返程深圳',
+        route: ['嘉寶田森林溫泉度假酒店', '明清古村落', '深圳關口'],
+        routeEn: ['Jiabaotian Forest Hot Spring Resort', 'Ming-Qing Ancient Village', 'Shenzhen Border'],
+        image: '/images/huizhou-2.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '羅浮山馳名土窯雞',
+          dinner: '—'
+        },
+        hotel: '—',
+        content: '於酒店享用自助早餐後，繼續享用酒店設施。午餐品嚐【羅浮山馳名土窯雞】，隨後前往明清古村落打卡，感受嶺南古村風貌。遊畢乘旅遊車返回深圳關口送團，結束愉快旅程。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設施'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【羅浮山馳名土窯雞】'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '明清古村落',
+            ticket: '無需門票',
+            score: 4.5,
+            images: ['/images/huizhou-2.webp'],
+            duration: '活動時長：約1小時',
+            desc: '打卡明清古村落，感受嶺南古村風貌。'
+          },
+          {
+            kind: 'transport',
+            period: '交通 · 下午',
+            text: '乘旅遊車返回深圳關口送團，結束愉快旅程'
+          }
+        ]
+      }
+    ],
+    inclusions: [
+      '行程所列之往返交通及當地旅遊車接送',
+      '惠州《嘉寶田森林溫泉度假酒店》住宿（標準雙人房，兩人一房）',
+      '行程所列膳食（溫泉滋味宴、溫泉養生宴、羅浮山馳名土窯雞、酒店自助早餐及暖心宵夜）',
+      '行程所列景點第一道門票',
+      '專業導遊及司機服務',
+      '旅行社責任保險'
+    ],
+    exclusions: GD_EXCLUSIONS,
+    notes: GD_NOTES,
+    dates: seasonDates('2026-12-20', '2027-03-31', 299, 359)
+  },
+  // 惠州 2 天 · 南昆山《福棧溫泉度假酒店》(獨立露臺泡池房)；平日 HK$399
+  CHZ296: {
+    tags: ['溫泉', '純玩', '美食'],
+    highlights: [
+      '純玩團 · 不設旅遊購物點',
+      '入住南昆山《福棧溫泉度假酒店》(獨立露臺泡池房)',
+      '品嚐【東江鹽焗雞 + 三杯鴨】【韓式海鮮烤肉自助】',
+      '細意安排：祝家巷'
+    ],
+    meetingPoint: '09:30 深圳灣口岸 / 10:30 福田口岸（11 號門外）',
+    gallery: ['/images/huizhou-3.webp', '/images/huizhou-2.webp', '/images/huizhou-1.webp', '/images/river-1.webp'],
+    overview: {
+      image: '/images/river-1.webp',
+      features: [
+        {
+          icon: 'i-lucide-sparkles',
+          title: '純玩享受 · 不設購物點',
+          points: [
+            '純玩團！不設旅遊購物點',
+            '不設自費門票，真正享受旅遊樂趣',
+            '此團不設香港領隊隨團出發'
+          ]
+        },
+        {
+          icon: 'i-lucide-bed-double',
+          title: '尊貴入住 · 福棧溫泉度假酒店',
+          points: [
+            '南昆山《福棧溫泉度假酒店》(2026 年 7 月營業)',
+            '獨立露臺泡池房，包兩池溫泉水',
+            '尊享酒店健身房、棋牌室、花園泳池等設備設施'
+          ]
+        },
+        {
+          icon: 'i-lucide-utensils',
+          title: '品嚐美食 · 招牌佳餚',
+          points: [
+            '午餐：東江鹽焗雞 + 三杯鴨',
+            '晚餐：客家紅棗枸杞養生鬍鬚雞',
+            '第二天午餐：韓式海鮮烤肉自助（過百款無限暢吃）'
+          ]
+        },
+        {
+          icon: 'i-lucide-map-pin',
+          title: '細意安排 · 祝家巷',
+          points: [
+            '惠州西湖',
+            '祝家巷'
+          ]
+        }
+      ]
+    },
+    itinerary: [
+      {
+        day: 1,
+        title: '深圳集合 · 惠州西湖 · 福棧溫泉度假酒店',
+        route: ['深圳指定口岸', '惠州西湖', '福棧溫泉度假酒店', '客家養生鬍鬚雞晚宴'],
+        routeEn: ['Shenzhen Border', 'Huizhou West Lake', 'Fuzhan Hot Spring Resort', 'Hakka Herbal Chicken Dinner'],
+        image: '/images/huizhou-3.webp',
+        meals: {
+          breakfast: '—',
+          lunch: '東江鹽焗雞 + 三杯鴨',
+          dinner: '客家紅棗枸杞養生鬍鬚雞'
+        },
+        hotel: '南昆山《福棧溫泉度假酒店》(獨立露臺泡池房，包兩池水)',
+        content: '早上於深圳指定口岸集合，乘旅遊車前往惠州，午餐品嚐【東江鹽焗雞 + 三杯鴨】。餐後遊覽【惠州西湖】，隨後入住南昆山《福棧溫泉度假酒店》（2026 年 7 月營業，獨立露臺泡池房，包兩池水），尊享酒店健身房、棋牌室、花園泳池等設備設施。晚上享用【客家紅棗枸杞養生鬍鬚雞】。',
+        note: '酒店部分設備設施收費情況及開放時間以酒店當日公佈為準；泳池因季節天氣原因預計會在 10 月份之後關閉，恕我社不另行通知。',
+        segments: [
+          {
+            kind: 'transport',
+            period: '交通 · 上午',
+            duration: '行駛時長：約2小時',
+            text: '深圳指定口岸集合出發，乘旅遊車前往惠州'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【東江鹽焗雞 + 三杯鴨】'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '惠州西湖',
+            ticket: '無需門票',
+            score: 4.6,
+            images: ['/images/huizhou-2.webp'],
+            duration: '活動時長：約1小時',
+            desc: '遊覽惠州西湖，欣賞湖光山色。'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '南昆山《福棧溫泉度假酒店》(獨立露臺泡池房)',
+            score: 4.7,
+            type: '豪華型',
+            images: ['/images/huizhou-3.webp'],
+            desc: '獨立露臺泡池房，包兩池溫泉水；尊享酒店健身房、棋牌室、花園泳池等設備設施。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【客家紅棗枸杞養生鬍鬚雞】'
+          }
+        ]
+      },
+      {
+        day: 2,
+        title: '韓式海鮮烤肉自助 · 祝家巷 · 返程深圳',
+        route: ['福棧溫泉度假酒店', '祝家巷', '深圳關口'],
+        routeEn: ['Fuzhan Hot Spring Resort', 'Zhujia Lane', 'Shenzhen Border'],
+        image: '/images/huizhou-1.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '韓式海鮮烤肉自助',
+          dinner: '—'
+        },
+        hotel: '—',
+        content: '於酒店享用自助早餐後，繼續享用酒店設備設施，約 11:00 離開。午餐享用【韓式海鮮烤肉自助】，過百款烤肉、海鮮、飲品等無限暢飲暢吃。餐後細意安排遊覽【祝家巷】。遊畢乘旅遊車返回深圳關口送團，結束愉快旅程。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設備設施，約 11:00 離開'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '享用【韓式海鮮烤肉自助】（過百款烤肉、海鮮、飲品等無限暢飲暢吃）'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '祝家巷',
+            ticket: '無需門票',
+            score: 4.5,
+            images: ['/images/huizhou-1.webp'],
+            duration: '活動時長：約1小時',
+            desc: '細意安排遊覽祝家巷，感受地道街巷風情。'
+          },
+          {
+            kind: 'transport',
+            period: '交通 · 下午',
+            text: '乘旅遊車返回深圳關口送團，結束愉快旅程'
+          }
+        ]
+      }
+    ],
+    inclusions: [
+      '行程所列之往返交通及當地旅遊車接送',
+      '南昆山《福棧溫泉度假酒店》住宿（獨立露臺泡池房，包兩池水）',
+      '行程所列膳食（東江鹽焗雞、三杯鴨、韓式海鮮烤肉自助、酒店自助早餐等）',
+      '行程所列景點第一道門票（惠州西湖、祝家巷）',
+      '專業導遊及司機服務',
+      '旅行社責任保險'
+    ],
+    exclusions: GD_EXCLUSIONS,
+    notes: GD_NOTES,
+    dates: seasonDates('2026-12-20', '2027-03-31', 399, 399)
+  },
+  // 清遠 3 天 · 兩晚連住《聚龍灣天然溫泉度假村》；平日 HK$499／週末 HK$599
+  CQY179P: {
+    tags: ['溫泉', '純玩'],
+    highlights: [
+      '純玩團 · 不設旅遊購物點',
+      '兩晚連住清遠《聚龍灣天然溫泉度假村》新裝修客房',
+      '充裕時間任浸 60 多個稀有「氡」元素溫泉池',
+      '加 HK$400/間可升級入住主樓獨立泡池房（每晚包 2 池水）',
+      '6 人或 8 人報名可安排別墅房（別墅房帶自動麻將）'
+    ],
+    meetingPoint: '08:15 福田口岸（11 號門外）/ 09:15 深圳灣口岸',
+    gallery: ['/images/qingyuan-1.webp', '/images/river-1.webp', '/images/heyuan-detail-2.webp', '/images/heyuan-detail-3.webp'],
+    overview: {
+      image: '/images/river-1.webp',
+      features: [
+        {
+          icon: 'i-lucide-sparkles',
+          title: '純玩享受 · 不設購物點',
+          points: [
+            '純玩團！不設旅遊購物點',
+            '不設自費門票，真正享受旅遊樂趣',
+            '此團不設香港領隊隨團出發'
+          ]
+        },
+        {
+          icon: 'i-lucide-waves',
+          title: '尊貴入住 · 聚龍灣天然溫泉度假村',
+          points: [
+            '兩晚連住，全新裝修客房',
+            '充裕時間任浸 60 多個稀有「氡」元素溫泉池',
+            '溫泉觀景臺、室外泳池',
+            '加 HK$400/間可升級入住主樓獨立泡池房（每晚包 2 池水）',
+            '6 人或 8 人報名可安排別墅房（別墅房帶自動麻將）'
+          ]
+        },
+        {
+          icon: 'i-lucide-utensils',
+          title: '品嚐美食 · 酒店饗宴',
+          points: [
+            '午餐：溫泉滋味宴',
+            '晚餐：酒店自助晚餐',
+            '第三天午餐：鳳城一桌菜'
+          ]
+        },
+        {
+          icon: 'i-lucide-map-pin',
+          title: '打卡景點 · 溫泉觀景臺',
+          points: [
+            '任浸 60 多個稀有「氡」元素溫泉池',
+            '溫泉觀景臺、室外泳池'
+          ]
+        }
+      ]
+    },
+    itinerary: [
+      {
+        day: 1,
+        title: '深圳集合 · 清遠聚龍灣天然溫泉度假村',
+        route: ['深圳指定口岸', '清遠', '聚龍灣天然溫泉度假村', '酒店自助晚餐'],
+        routeEn: ['Shenzhen Border', 'Qingyuan', 'Julongwan Hot Spring Resort', 'Hotel Buffet Dinner'],
+        image: '/images/qingyuan-1.webp',
+        meals: {
+          breakfast: '—',
+          lunch: '溫泉滋味宴',
+          dinner: '酒店自助晚餐'
+        },
+        hotel: '清遠《聚龍灣天然溫泉度假村》（新裝修客房）',
+        content: '早上於深圳指定口岸集合，乘旅遊車前往清遠，午餐品嚐【溫泉滋味宴】。餐後提前入住清遠《聚龍灣天然溫泉度假村》（新裝修客房），充裕時間任浸 60 多個稀有「氡」元素溫泉池，並可前往溫泉觀景臺及室外泳池。晚上享用【酒店自助晚餐】。',
+        note: '酒店設施開放時間及部分收費項目以酒店當日公佈為準。如遇不可抗力因素導致不能使用，恕我社不另行通知及不作任何補償。',
+        segments: [
+          {
+            kind: 'transport',
+            period: '交通 · 上午',
+            duration: '行駛時長：約2小時30分鐘',
+            text: '深圳指定口岸集合出發，乘旅遊車前往清遠'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【溫泉滋味宴】'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '清遠《聚龍灣天然溫泉度假村》',
+            score: 4.8,
+            type: '豪華型',
+            images: ['/images/qingyuan-1.webp'],
+            desc: '兩晚連住新裝修客房，充裕時間任浸 60 多個稀有「氡」元素溫泉池，並設溫泉觀景臺及室外泳池；可加 HK$400/間升級主樓獨立泡池房（每晚包 2 池水）。'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '溫泉觀景臺 · 室外泳池',
+            ticket: '已含',
+            score: 4.7,
+            images: ['/images/river-1.webp'],
+            duration: '活動時長：約2小時',
+            desc: '前往溫泉觀景臺及室外泳池，享受悠閒溫泉時光。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【酒店自助晚餐】'
+          }
+        ]
+      },
+      {
+        day: 2,
+        title: '連住清遠聚龍灣 · 任浸稀有「氡」元素溫泉',
+        route: ['聚龍灣天然溫泉度假村', '稀有氡元素溫泉', '室外泳池'],
+        routeEn: ['Julongwan Hot Spring Resort', 'Radon Hot Spring', 'Outdoor Pool'],
+        image: '/images/river-1.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '敬請自理',
+          dinner: '酒店自助晚餐'
+        },
+        hotel: '清遠《聚龍灣天然溫泉度假村》（連住）',
+        content: '於酒店享用自助早餐後，繼續享用酒店設備設施。午餐敬請自理，午後連住清遠《聚龍灣天然溫泉度假村》，充裕時間任浸 60 多個稀有「氡」元素溫泉池，並可前往溫泉觀景臺及室外泳池。晚上享用【酒店自助晚餐】。',
+        note: '酒店設施開放時間及部分收費項目以酒店當日公佈為準。如遇不可抗力因素導致不能使用，恕我社不另行通知及不作任何補償。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設備設施'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '午餐敬請自理'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 下午',
+            name: '清遠《聚龍灣天然溫泉度假村》（連住）',
+            score: 4.8,
+            type: '豪華型',
+            images: ['/images/qingyuan-1.webp'],
+            desc: '連住一晚，充裕時間任浸 60 多個稀有「氡」元素溫泉池，並設溫泉觀景臺及室外泳池。'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '溫泉觀景臺 · 室外泳池',
+            ticket: '已含',
+            score: 4.7,
+            images: ['/images/river-1.webp'],
+            duration: '活動時長：約2小時',
+            desc: '前往溫泉觀景臺及室外泳池，享受悠閒溫泉時光。'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【酒店自助晚餐】'
+          }
+        ]
+      },
+      {
+        day: 3,
+        title: '鳳城一桌菜 · 返程深圳',
+        route: ['聚龍灣天然溫泉度假村', '鳳城', '深圳關口'],
+        routeEn: ['Julongwan Hot Spring Resort', 'Fengcheng', 'Shenzhen Border'],
+        image: '/images/heyuan-detail-2.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '鳳城一桌菜',
+          dinner: '—'
+        },
+        hotel: '—',
+        content: '於酒店享用自助早餐後，繼續享用酒店設備設施，約 12:00 離開。午餐品嚐【鳳城一桌菜】，遊畢乘旅遊車返回深圳關口送團，結束愉快旅程。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐，餐後繼續享用酒店設備設施，約 12:00 離開'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【鳳城一桌菜】'
+          },
+          {
+            kind: 'transport',
+            period: '交通 · 下午',
+            text: '乘旅遊車返回深圳關口送團，結束愉快旅程'
+          }
+        ]
+      }
+    ],
+    inclusions: [
+      '行程所列之往返交通及當地旅遊車接送',
+      '兩晚清遠《聚龍灣天然溫泉度假村》住宿（新裝修客房，標準雙人房，兩人一房）',
+      '行程所列膳食（溫泉滋味宴、酒店自助晚餐、鳳城一桌菜、酒店自助早餐等）',
+      '行程所列溫泉及酒店設施',
+      '專業導遊及司機服務',
+      '旅行社責任保險'
+    ],
+    exclusions: GD_EXCLUSIONS,
+    notes: GD_NOTES,
+    dates: seasonDates('2026-12-20', '2027-03-31', 499, 599)
+  },
+  // 江門 2 天 · 賞紫花風鈴木花海 · 《智選假日酒店》；平日 HK$299
+  CJM041: {
+    tags: ['賞花', '純玩', '美食'],
+    highlights: [
+      '純玩團 · 不設旅遊購物點',
+      '入住江門《智選假日酒店》或同級',
+      '賞紫花風鈴木花海（重本包門票）',
+      '打卡孫文西路步行街'
+    ],
+    meetingPoint: '09:00 福田口岸（11 號門外）/ 10:00 深圳灣口岸',
+    gallery: ['/images/jiangmen-2.webp', '/images/jiangmen-1.webp', '/images/river-1.webp'],
+    overview: {
+      image: '/images/river-1.webp',
+      features: [
+        {
+          icon: 'i-lucide-sparkles',
+          title: '純玩享受 · 不設購物點',
+          points: [
+            '純玩團！不設旅遊購物點',
+            '不設自費門票，真正享受旅遊樂趣',
+            '此團不設香港領隊隨團出發'
+          ]
+        },
+        {
+          icon: 'i-lucide-bed-double',
+          title: '尊貴入住 · 江門智選假日酒店',
+          points: [
+            '江門《智選假日酒店》或同級',
+            '舒適客房，輕鬆出行'
+          ]
+        },
+        {
+          icon: 'i-lucide-utensils',
+          title: '品嚐美食 · 招牌佳餚',
+          points: [
+            '午餐：七彩撈起富貴雞',
+            '晚餐：招牌陳皮老鴨湯 + 陳皮扒大鴨',
+            '第二天午餐：馳名紅燒石岐乳鴿',
+            '下午茶：地道陳皮綠豆沙'
+          ]
+        },
+        {
+          icon: 'i-lucide-flower-2',
+          title: '暢遊景點 · 賞花打卡',
+          points: [
+            '紫花風鈴木花海（重本包門票）',
+            '孫文西路步行街',
+            '世紀工程「深中通道」',
+            '彩虹綠洲公園'
+          ]
+        }
+      ]
+    },
+    itinerary: [
+      {
+        day: 1,
+        title: '深中通道 · 紫花風鈴木花海 · 江門智選假日酒店',
+        route: ['深圳指定口岸', '世紀工程「深中通道」', '紫花風鈴木花海', '江門《智選假日酒店》'],
+        routeEn: ['Shenzhen Border', 'Shenzhen-Zhongshan Link', 'Purple Bellflower Blossoms', 'Jiangmen Holiday Inn Express'],
+        image: '/images/jiangmen-2.webp',
+        meals: {
+          breakfast: '—',
+          lunch: '七彩撈起富貴雞',
+          afternoonTea: '地道陳皮綠豆沙',
+          dinner: '招牌陳皮老鴨湯 + 陳皮扒大鴨'
+        },
+        hotel: '江門《智選假日酒店》或同級',
+        content: '早上於深圳指定口岸集合，乘旅遊車經世紀工程「深中通道」前往江門，午餐品嚐【七彩撈起富貴雞】。餐後暢遊【紫花風鈴木花海】（重本包門票），並安排下午茶【地道陳皮綠豆沙】。晚上享用【招牌陳皮老鴨湯 + 陳皮扒大鴨】，餐後入住江門《智選假日酒店》或同級。',
+        note: '紫花風鈴木每年 12 月至次年 1 月為最佳觀賞期，如天氣等不可抗力因素影響或花期已過，恕我社不另行通知及不作任何補償；如花期已過將改為遊覽東湖公園，逢 3 月至 4 月上旬為禾雀花最佳觀賞期。',
+        segments: [
+          {
+            kind: 'transport',
+            period: '交通 · 上午',
+            duration: '行駛時長：約2小時30分鐘',
+            text: '深圳指定口岸集合出發，經世紀工程「深中通道」前往江門'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【七彩撈起富貴雞】'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '紫花風鈴木花海',
+            ticket: '已含門票（重本包）',
+            score: 4.7,
+            images: ['/images/jiangmen-2.webp'],
+            duration: '活動時長：約1小時30分鐘',
+            desc: '暢遊紫花風鈴木花海，每年 12 月至次年 1 月為最佳觀賞期。'
+          },
+          {
+            kind: 'meal',
+            period: '下午茶 · 下午',
+            text: '地道陳皮綠豆沙'
+          },
+          {
+            kind: 'meal',
+            period: '晚餐 · 晚上',
+            text: '享用【招牌陳皮老鴨湯 + 陳皮扒大鴨】'
+          },
+          {
+            kind: 'hotel',
+            period: '酒店 · 晚上',
+            name: '江門《智選假日酒店》',
+            score: 4.6,
+            type: '舒適型',
+            images: ['/images/jiangmen-1.webp'],
+            desc: '入住江門《智選假日酒店》或同級。'
+          }
+        ]
+      },
+      {
+        day: 2,
+        title: '彩虹綠洲公園 · 馳名紅燒石岐乳鴿 · 孫文西路步行街',
+        route: ['江門《智選假日酒店》', '彩虹綠洲公園', '孫文西路步行街', '深圳口岸'],
+        routeEn: ['Jiangmen Holiday Inn Express', 'Rainbow Oasis Park', 'Sunwen West Road Pedestrian Street', 'Shenzhen Border'],
+        image: '/images/jiangmen-1.webp',
+        meals: {
+          breakfast: '酒店自助早餐',
+          lunch: '馳名紅燒石岐乳鴿',
+          dinner: '—'
+        },
+        hotel: '—',
+        content: '於酒店享用自助早餐後，前往【彩虹綠洲公園】遊覽。午餐品嚐【馳名紅燒石岐乳鴿】，隨後打卡【孫文西路步行街】，感受僑鄉騎樓風情。遊畢乘旅遊車返回深圳口岸送團，結束愉快旅程。',
+        segments: [
+          {
+            kind: 'meal',
+            period: '早餐 · 上午',
+            text: '酒店自助早餐'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 上午',
+            name: '彩虹綠洲公園',
+            ticket: '無需門票',
+            score: 4.5,
+            images: ['/images/jiangmen-1.webp'],
+            duration: '活動時長：約1小時',
+            desc: '遊覽彩虹綠洲公園，享受悠閒時光。'
+          },
+          {
+            kind: 'meal',
+            period: '午餐 · 下午',
+            text: '品嚐【馳名紅燒石岐乳鴿】'
+          },
+          {
+            kind: 'sight',
+            period: '景點 · 下午',
+            name: '孫文西路步行街',
+            ticket: '無需門票',
+            score: 4.6,
+            images: ['/images/jiangmen-2.webp'],
+            duration: '活動時長：約1小時',
+            desc: '打卡孫文西路步行街，感受僑鄉騎樓風情。'
+          },
+          {
+            kind: 'transport',
+            period: '交通 · 下午',
+            text: '乘旅遊車返回深圳口岸送團，結束愉快旅程'
+          }
+        ]
+      }
+    ],
+    inclusions: [
+      '行程所列之往返交通及當地旅遊車接送',
+      '江門《智選假日酒店》住宿（標準雙人房，兩人一房）',
+      '行程所列膳食（七彩撈起富貴雞、招牌陳皮老鴨湯、陳皮扒大鴨、紅燒石岐乳鴿、酒店自助早餐及下午茶）',
+      '行程所列景點第一道門票（紫花風鈴木花海，重本包門票）',
+      '專業導遊及司機服務',
+      '旅行社責任保險'
+    ],
+    exclusions: GD_EXCLUSIONS,
+    notes: GD_NOTES,
+    dates: seasonDates('2026-12-20', '2027-03-31', 299, 299)
   }
 }
 

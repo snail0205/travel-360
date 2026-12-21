@@ -117,13 +117,13 @@ const navGroups = [
       { label: '廣東短線', to: '/category?cat=guangdong' },
       { label: '亞洲旅遊', to: '/category?cat=asia' },
       { label: '長線團', to: '/category?cat=long-haul' },
-      { label: '豪華郵輪', to: '/category?cat=cruise' }
+      { label: '高鐵', to: '/high-speed-rail' }
     ]
   },
   {
     title: '服務項目',
     items: [
-      { label: '自由行', to: '/category?cat=free' },
+      { label: '廣東短線', to: '/#guangdong' },
       { label: '景點門票', to: '/category?cat=ticket' },
       { label: '簽證服務', to: '/category?cat=visa' },
       { label: '私人包團', to: '#' },
@@ -134,7 +134,7 @@ const navGroups = [
     title: '關於我們',
     items: [
       { label: '公司簡介', to: '#' },
-      { label: '分行地址', to: '#' },
+      { label: '分行地址', to: '/branches' },
       { label: '加盟合作', to: '#' },
       { label: '加入我們', to: '#' },
       { label: '常見問題', to: '/faq' },

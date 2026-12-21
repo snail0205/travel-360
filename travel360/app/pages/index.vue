@@ -13,8 +13,9 @@
     </div>
 
 
-    <!-- 中國短線 產品列表 -->
+    <!-- 中國短線 產品列表（id 供導航「廣東短線」錨點跳轉） -->
     <TourSection
+      id="guangdong"
       title="廣東短線"
       :cities="shortCities"
       active-city="河源"
@@ -41,8 +42,8 @@
       more-to="/category?cat=asia"
     />
 
-    <!-- 出行全攻略 -->
-    <GuideSection class="section-alt" title="出行全攻略" :guides="guides" />
+    <!-- 出行全攻略（id 供導航「攻略」錨點跳轉） -->
+    <GuideSection id="blog" class="section-alt" title="出行全攻略" :guides="guides" />
 
     <!-- 為什麼選擇旅遊360 -->
     <section class="section">
@@ -142,7 +143,7 @@ import { faqGroups } from '~/data/faqs'
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
 useHead({
-  title: '旅遊360 | 首頁 - 世界各地旅行團、自由行、郵輪專家',
+  title: '旅遊360 | 首頁 - 世界各地旅行團、高鐵團、廣東短線專家',
   // 首頁結構化資料：網站實體（WebSite）＋旅行社實體（TravelAgency），兩者以 @id 互相引用
   script: [
     {
@@ -154,7 +155,7 @@ useHead({
 
 // 為什麼選擇旅遊360
 const benefits = [
-  { icon: '/images/icon-1.webp', title: '一站式旅遊服務', text: '旅行團、機票、酒店、郵輪、船票及玩樂體驗一應俱全' },
+  { icon: '/images/icon-1.webp', title: '一站式旅遊服務', text: '旅行團、機票、酒店、高鐵團及玩樂體驗一應俱全' },
   { icon: '/images/icon-2.webp', title: '多元旅遊、豐儉由人', text: '從熱門目的地到深度特色體驗，滿足不同旅遊方式與預算' },
   { icon: '/images/icon-3.webp', title: '專業團隊、全程支援', text: '由旅程規劃、預訂到出發，專業團隊一路貼心服務' },
   { icon: '/images/icon-4.webp', title: '行程講究、體驗更好', text: '精選酒店、餐飲及特色活動，讓旅程不只遊覽更多，而是體驗更好' }
@@ -220,6 +221,19 @@ const testimonials: { rating: string, user: UserProps, quote: string, date: stri
 <style scoped>
 .section-alt {
   background: #fff;
+}
+
+/* 導航錨點：#廣東短線 / #攻略 跳轉時，預留固定頁首的高度避免被遮擋 */
+#guangdong,
+#blog {
+  scroll-margin-top: calc(var(--header-height) + 16px);
+}
+
+@media (max-width: 768px) {
+  #guangdong,
+  #blog {
+    scroll-margin-top: calc(var(--header-height-mobile) + 12px);
+  }
 }
 
 .home-section__title {

@@ -1,5 +1,5 @@
 <template>
-  <header class="header" :class="{ 'header--hidden': headerHidden }">
+  <header ref="headerEl" class="header" :class="{ 'header--hidden': headerHidden }">
     <div class="container header-inner">
       <!-- Logo -->
       <NuxtLink to="/" class="logo">
@@ -57,7 +57,8 @@
           :key="item.label"
           :to="item.to"
           class="mobile-link"
-          @click="menuOpen = false"
+          :class="{ 'is-active': item.id === activeNavId }"
+          @click="onMobileNavClick(item.id)"
         >
           {{ item.label }}
         </NuxtLink>
@@ -70,15 +71,89 @@
 const route = useRoute()
 const isTourDetail = computed(() => route.path.startsWith('/tour/'))
 
-const navItems = [
-  { label: '首頁', to: '/', exact: true },
-  { label: '旅行團', to: '/category' },
-  { label: '自由行', to: '#' },
-  { label: '郵輪', to: '#' },
-  { label: '簽證', to: '#' },
-  { label: '分行地址', to: '#' },
-  { label: '關於我們', to: '#' }
+// 旅行社不設自由行與郵輪，改以「廣東短線」（跳轉首頁廣東短線板塊）與「高鐵」（高鐵系列頁）取代
+type NavId = 'home' | 'category' | 'guangdong' | 'rail' | 'blog' | 'branch' | 'about'
+
+const baseNavItems: { id: NavId; label: string; to: string }[] = [
+  { id: 'home', label: '首頁', to: '/' },
+  { id: 'category', label: '旅行團', to: '/category' },
+  { id: 'guangdong', label: '廣東短線', to: '/#guangdong' },
+  { id: 'rail', label: '高鐵', to: '/high-speed-rail' },
+  { id: 'blog', label: '攻略', to: '/#blog' },
+  { id: 'branch', label: '分行地址', to: '/branches' },
+  { id: 'about', label: '關於我們', to: '#' }
 ]
+
+// ===== 導航高亮：同一時間只亮一項 =====
+// 首頁依滾動位置在「首頁 / 廣東短線 / 攻略」之間切換；其他頁面依路由匹配
+type HomeSection = 'home' | 'guangdong' | 'blog'
+const headerEl = ref<HTMLElement | null>(null)
+const scrollSection = ref<HomeSection | null>(null)
+
+const activeNavId = computed<NavId | ''>(() => {
+  if (route.path === '/') {
+    if (scrollSection.value) return scrollSection.value
+    // SSR 或尚未完成滾動偵測時的初始值：依網址 hash 決定
+    if (route.hash === '#guangdong') return 'guangdong'
+    if (route.hash === '#blog') return 'blog'
+    return 'home'
+  }
+  if (route.path === '/category' || route.path.startsWith('/category/')) return 'category'
+  if (route.path === '/high-speed-rail') return 'rail'
+  if (route.path === '/branches') return 'branch'
+  return ''
+})
+
+// 點擊錨點後平滑滾動期間先鎖定點擊項，避免途中閃回其他項
+let clickTarget: 'guangdong' | 'blog' | null = null
+let clickTimer: ReturnType<typeof setTimeout> | undefined
+
+function updateScrollSection() {
+  if (!import.meta.client || route.path !== '/') return
+  // 激活線：固定頁首底部再往下 24px（與 anchors 的 scroll-margin-top 對應）
+  const line = (headerEl.value?.offsetHeight ?? 0) + 24
+  const gd = document.getElementById('guangdong')?.getBoundingClientRect()
+  const blog = document.getElementById('blog')?.getBoundingClientRect()
+  const inRange = (rect?: DOMRect) => !!rect && rect.top <= line && rect.bottom > line
+
+  if (clickTarget) {
+    const targetRect = clickTarget === 'blog' ? blog : gd
+    // 仍在平滑滾動途中：維持點擊項高亮
+    if (!inRange(targetRect)) return
+    clickTarget = null
+    if (clickTimer) clearTimeout(clickTimer)
+  }
+
+  // 僅在所屬區塊範圍內時點亮「廣東短線／攻略」；
+  // 其餘區塊（Hero 搜尋、中國長線、亞洲系列、為什麼選擇旅遊360、常見問題）一律回到「首頁」
+  if (inRange(blog)) scrollSection.value = 'blog'
+  else if (inRange(gd)) scrollSection.value = 'guangdong'
+  else scrollSection.value = 'home'
+}
+
+function handleNavClick(id: NavId) {
+  if (id !== 'guangdong' && id !== 'blog') return
+  clickTarget = id
+  scrollSection.value = id
+  if (clickTimer) clearTimeout(clickTimer)
+  clickTimer = setTimeout(() => {
+    clickTarget = null
+    updateScrollSection()
+  }, 1500)
+}
+
+const navItems = computed(() =>
+  baseNavItems.map(item => ({
+    ...item,
+    active: item.id === activeNavId.value,
+    onSelect: () => handleNavClick(item.id)
+  }))
+)
+
+function onMobileNavClick(id: NavId) {
+  handleNavClick(id)
+  menuOpen.value = false
+}
 
 const menuOpen = ref(false)
 // 移動端產品詳情：頁面頂端顯示 header；向下滑動收起；向上滑動重新顯示
@@ -87,6 +162,7 @@ let lastScrollY = 0
 
 function handleScroll() {
   if (!import.meta.client) return
+  updateScrollSection()
   const y = Math.max(0, window.scrollY)
   if (!isTourDetail.value || window.innerWidth > 768 || menuOpen.value) {
     headerHidden.value = false
@@ -106,6 +182,7 @@ function handleScroll() {
 
 function handleHeaderResize() {
   if (import.meta.client && window.innerWidth > 768) headerHidden.value = false
+  updateScrollSection()
 }
 
 watch(menuOpen, (val) => {
@@ -117,16 +194,21 @@ watch(menuOpen, (val) => {
 
 watch(() => route.fullPath, () => {
   headerHidden.value = false
-  if (import.meta.client) lastScrollY = window.scrollY
+  if (import.meta.client) {
+    lastScrollY = window.scrollY
+    nextTick(updateScrollSection)
+  }
 })
 
 onMounted(() => {
   lastScrollY = window.scrollY
+  nextTick(updateScrollSection)
   window.addEventListener('scroll', handleScroll, { passive: true })
   window.addEventListener('resize', handleHeaderResize)
 })
 
 onBeforeUnmount(() => {
+  if (clickTimer) clearTimeout(clickTimer)
   window.removeEventListener('scroll', handleScroll)
   window.removeEventListener('resize', handleHeaderResize)
   headerHidden.value = false
@@ -280,9 +362,11 @@ onBeforeUnmount(() => {
   color: var(--color-text);
 }
 
-.mobile-link:hover {
+.mobile-link:hover,
+.mobile-link.is-active {
   background: var(--color-primary-light);
   color: var(--color-primary);
+  font-weight: 600;
 }
 
 .slide-enter-active,

@@ -55,17 +55,6 @@
         </template>
       </UPopover>
     </aside>
-
-    <a
-      class="side-nav__whatsapp"
-      :href="whatsappHref"
-      target="_blank"
-      rel="noopener noreferrer"
-      data-track-placement="sidenav"
-      aria-label="WhatsApp 報名"
-    >
-      <NuxtImg src="/images/whatsapp.webp" alt="WhatsApp" width="60" height="60" sizes="60px" loading="lazy" />
-    </a>
   </div>
 </template>
 
@@ -83,8 +72,6 @@ const socials = [
   { name: 'Instagram', handle: '@travel 360', href: 'https://www.instagram.com/fusongroup360?fbclid=IwY2xjawWRmDdleHRuA2FlbQIxMABwZG9mAWJyaWQRMTMyaU5sbmh0MlBwU3pvZVRzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfsZEx33RGWoYzKd4k9tqE9uFPotQ0GM95-h8r2v24Koggs1rZ_rRdkm1ohKA_aem_cVew0ORwxc_8eibVPHgVAw', icon: 'i-lucide-instagram', color: '#cf2f79' },
   { name: 'YouTube', handle: '@travel 360', href: 'https://www.youtube.com/@360Travel-e1q', icon: 'i-lucide-youtube', color: '#ff0000' }
 ]
-
-const whatsappHref = 'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
 </script>
 
 <style scoped>
@@ -165,24 +152,6 @@ const whatsappHref = 'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%
   line-height: 1.2;
   font-weight: 600;
   white-space: nowrap;
-}
-
-/* 邊欄下方的 WhatsApp 按鈕 */
-.side-nav__whatsapp {
-  display: flex;
-  width: 60px;
-  height: 60px;
-  transition: var(--transition);
-}
-
-.side-nav__whatsapp img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.side-nav__whatsapp:hover {
-  transform: translateY(-2px) scale(1.05);
 }
 
 /* 「關注我們」彈層 */

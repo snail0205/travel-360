@@ -20,7 +20,7 @@ import {
 } from './site'
 
 const SITE_DESCRIPTION =
-  '旅遊360（灃順集團）為香港旅行社，提供中國長線、廣東短線、亞洲系列旅行團，以及自由行、郵輪、景點門票與簽證代辦服務，支援 WhatsApp 即時報名查詢。'
+  '旅遊360（灃順集團）為香港旅行社，提供中國長線、廣東短線、亞洲系列旅行團，以及高鐵團、景點門票與簽證代辦服務，支援 WhatsApp 即時報名查詢。'
 
 const WHATSAPP_NUMBER = '85267374688'
 const HOTLINE_NUMBER = '21277577'
@@ -62,10 +62,12 @@ export function getSitemapEntries(siteUrl: string): SitemapEntry[] {
   const entries: SitemapEntry[] = [
     { loc: `${siteUrl}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${siteUrl}/category`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${siteUrl}/high-speed-rail`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${siteUrl}/category?cat=guangdong`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${siteUrl}/category?cat=china-long`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${siteUrl}/category?cat=asia`, changefreq: 'weekly', priority: '0.8' },
-    { loc: `${siteUrl}/faq`, changefreq: 'monthly', priority: '0.6' }
+    { loc: `${siteUrl}/faq`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${siteUrl}/branches`, changefreq: 'monthly', priority: '0.6' }
   ]
 
   for (const id of getAllTourIds()) {
