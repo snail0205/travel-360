@@ -34,7 +34,16 @@
             </div>
 
             <div class="article__hero">
-              <img :src="guide.imageUrl" :alt="guide.title" />
+              <NuxtImg
+                :src="guide.imageUrl"
+                :alt="guide.title"
+                width="960"
+                height="540"
+                sizes="xs:100vw lg:800px"
+                loading="eager"
+                fetchpriority="high"
+                :preload="{ fetchPriority: 'high' }"
+              />
             </div>
           </header>
 
@@ -60,7 +69,7 @@
               </ul>
 
               <figure v-else-if="block.type === 'img'" class="article__figure">
-                <img :src="block.url" :alt="block.caption" loading="lazy" />
+                <NuxtImg :src="block.url" :alt="block.caption" width="800" height="450" sizes="xs:100vw lg:800px" loading="lazy" />
                 <figcaption>{{ block.caption }}</figcaption>
               </figure>
 
@@ -106,6 +115,57 @@
             <h2 class="article__h2">常見問題解答</h2>
             <UAccordion :items="faqs" default-value="0" class="faq" />
           </section>
+
+          <!-- 旅客評價 -->
+          <section class="article__section">
+            <div class="reviews__head">
+              <h2 class="article__h2">旅客評價</h2>
+              <div class="reviews__score">
+                <span class="reviews__score-num">{{ averageRating }}</span>
+                <span class="reviews__score-stars" aria-hidden="true">★★★★★</span>
+                <span class="reviews__score-total">共 {{ reviewList.length }} 則評價</span>
+              </div>
+            </div>
+
+            <!-- 發表評論 -->
+            <div class="review-form">
+              <textarea
+                v-model="draft"
+                class="review-form__input"
+                rows="3"
+                placeholder="分享你的旅遊體驗…"
+              />
+              <div class="review-form__actions">
+                <span class="review-form__hint">以「訪客」身份發表</span>
+                <button
+                  type="button"
+                  class="review-form__submit"
+                  :disabled="!draft.trim()"
+                  @click="submitReview"
+                >
+                  發表評論
+                </button>
+              </div>
+            </div>
+
+            <!-- 評價列表 -->
+            <ul class="reviews">
+              <li v-for="(review, i) in reviewList" :key="i" class="review">
+                <UAvatar :text="review.name.slice(0, 1)" :alt="review.name" size="md" />
+                <div class="review__body">
+                  <div class="review__top">
+                    <span class="review__name">{{ review.name }}</span>
+                    <span class="review__stars" aria-hidden="true">
+                      {{ '★'.repeat(review.rating) }}{{ '☆'.repeat(5 - review.rating) }}
+                    </span>
+                    <time class="review__date">{{ review.date }}</time>
+                  </div>
+                  <p class="review__text">{{ review.text }}</p>
+                  <span v-if="review.tour" class="review__tour">參加行程：{{ review.tour }}</span>
+                </div>
+              </li>
+            </ul>
+          </section>
         </article>
 
         <!-- 侧栏：内容目录 + 报名入口 -->
@@ -127,19 +187,19 @@
           </nav>
 
           <div class="cta">
-            <UIcon name="i-lucide-message-circle" class="cta__watermark" />
             <div class="cta__inner">
               <h3 class="cta__title">立即報團出發！</h3>
               <p class="cta__text">假期唔等人！WhatsApp報名，專人即刻幫你搞掂！</p>
-              <UButton
-                to="https://api.whatsapp.com/send/?phone=85268278191"
+              <a
+                href="https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0"
                 target="_blank"
                 rel="noopener"
-                icon="i-lucide-message-circle"
-                label="WhatsApp即刻出發"
-                color="success"
-                block
-              />
+                class="cta__btn"
+                data-track-placement="guide-cta"
+              >
+                <NuxtImg src="/images/whatsapp.webp" alt="" class="cta__btn-icon" width="40" height="40" sizes="24px" loading="lazy" />
+                <span>WhatsApp即刻出發</span>
+              </a>
             </div>
           </div>
         </aside>
@@ -186,6 +246,72 @@ const faqs = computed<AccordionItem[]>(() =>
   }))
 )
 
+// 旅客評價（示範用 mock 資料）
+interface GuideReview {
+  name: string
+  rating: number
+  date: string
+  tour?: string
+  text: string
+}
+
+const reviewList = ref<GuideReview[]>([
+  {
+    name: 'Karen T.',
+    rating: 5,
+    date: '2026-12-16',
+    tour: '北京5天團',
+    text: '跟住呢篇攻略嘅路線走，第二日一早就去咗首鋼園滑雪大跳台，避開晒人潮，影相一流！領隊提醒要提早預約故宮，真係冇白行，成個行程好順。'
+  },
+  {
+    name: '陳小明',
+    rating: 5,
+    date: '2026-12-11',
+    tour: '北京5天團',
+    text: '帶住兩個小朋友去，攻略提到嘅親子節奏安排真係好實用，每日都唔會太趕。導遊講解生動，小朋友聽得津津有味，回程仲一直問幾時再去。'
+  },
+  {
+    name: '會員 M3***07',
+    rating: 5,
+    date: '2026-12-05',
+    tour: '北京5天團',
+    text: '最欣賞文中提醒嘅「週一閉館」同實名預約事項，如果唔係真係會摸門釘。酒店乾淨、膳食有驚喜，全程冇強制購物，好放心。'
+  },
+  {
+    name: 'Eric L.',
+    rating: 4,
+    date: '2026-11-28',
+    tour: '北京5天團',
+    text: '整體安排唔錯，景點好豐富，唯一係第三日行得比較多，長者要留意體力。領隊好細心，會幫手攞行李同影相，值得一讚。'
+  },
+  {
+    name: 'Winnie Ho',
+    rating: 5,
+    date: '2026-11-20',
+    text: '第一次跟團，睇完呢篇攻略先決定報名，完全冇令我失望。由報名到出發，客服都回覆得好快，行程細節交代清楚，下次都會再搵佢哋幫手。'
+  }
+])
+
+const averageRating = computed(() => {
+  if (!reviewList.value.length) return '0.0'
+  const sum = reviewList.value.reduce((acc, review) => acc + review.rating, 0)
+  return (sum / reviewList.value.length).toFixed(1)
+})
+
+const draft = ref('')
+
+function submitReview() {
+  const text = draft.value.trim()
+  if (!text) return
+  reviewList.value.unshift({
+    name: '訪客',
+    rating: 5,
+    date: new Date().toISOString().slice(0, 10),
+    text
+  })
+  draft.value = ''
+}
+
 // 目錄高亮：跟随滚动定位当前章节
 const activeSection = ref(0)
 
@@ -223,8 +349,16 @@ watch(guideId, async () => {
   updateActiveSection()
 })
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
 useHead(() => ({
-  title: guide.value ? `${guide.value.title} | 旅遊360 旅遊攻略` : '攻略不存在'
+  title: guide.value ? `${guide.value.title} | 旅遊360 旅遊攻略` : '攻略不存在',
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: jsonLdGraph([breadcrumbSchema(siteUrl, items.value)])
+    }
+  ]
 }))
 </script>
 
@@ -528,6 +662,166 @@ useHead(() => ({
   margin-top: 8px;
 }
 
+/* 旅客評價 */
+.reviews__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.reviews__score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.reviews__score-num {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.reviews__score-stars,
+.review__stars {
+  color: #f5a623;
+  letter-spacing: 1px;
+}
+
+.reviews__score-stars {
+  font-size: 0.9375rem;
+}
+
+.reviews__score-total {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* 發表評論 */
+.review-form {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: #fafbfd;
+}
+
+.review-form__input {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: var(--color-text);
+  resize: vertical;
+}
+
+.review-form__input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.review-form__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.review-form__hint {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.review-form__submit {
+  padding: 8px 20px;
+  border-radius: 20px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.review-form__submit:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.review-form__submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 評價列表 */
+.reviews {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.review__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.review__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review__name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.review__stars {
+  font-size: 0.8125rem;
+}
+
+.review__date {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.review__text {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.85;
+  color: var(--color-text-light);
+  text-align: justify;
+}
+
+.review__tour {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+}
+
 /* 侧栏 */
 .sidebar {
   display: flex;
@@ -617,7 +911,29 @@ useHead(() => ({
 }
 
 .cta__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
   margin-top: 14px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: #25d366;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  transition: var(--transition);
+}
+
+.cta__btn:hover {
+  background: #1ebe5b;
+}
+
+.cta__btn-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 
 /* 未找到 */
@@ -766,6 +1082,72 @@ useHead(() => ({
 
   .cta__watermark {
     font-size: 6rem;
+  }
+}
+
+/* 大螢幕（75% 視口 > 容器上限 1280px 時）：內容區與頂部導航同寬並對齊，
+   左緣對齊 logo、右緣對齊報名熱線；因版面加寬，同步放大文章字級提升可讀性 */
+@media (min-width: 1707px) {
+  .guide-detail .container {
+    width: 75%;
+    max-width: none;
+    padding: 0;
+  }
+
+  .article__title {
+    font-size: 2.25rem;
+  }
+
+  .article__summary {
+    font-size: 1rem;
+  }
+
+  .author__name {
+    font-size: 1rem;
+  }
+
+  .author__bio {
+    font-size: 0.8125rem;
+  }
+
+  .article__lead p {
+    font-size: 1.0625rem;
+  }
+
+  .article__h2 {
+    font-size: 1.5rem;
+  }
+
+  .article__p,
+  .article__ul li {
+    font-size: 1.0625rem;
+  }
+
+  .article__figure figcaption,
+  .article__source {
+    font-size: 0.875rem;
+  }
+
+  .article__table {
+    font-size: 1rem;
+  }
+
+  .article__spots,
+  .itinerary__text {
+    font-size: 1rem;
+  }
+
+  .itinerary__day {
+    font-size: 0.875rem;
+  }
+
+  .review__name {
+    font-size: 0.9375rem;
+  }
+
+  .review__text,
+  .review-form__input {
+    font-size: 1rem;
   }
 }
 </style>

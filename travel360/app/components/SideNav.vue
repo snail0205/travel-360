@@ -61,9 +61,10 @@
       :href="whatsappHref"
       target="_blank"
       rel="noopener noreferrer"
+      data-track-placement="sidenav"
       aria-label="WhatsApp 報名"
     >
-      <img src="/images/whatsapp.webp" alt="WhatsApp" width="60" height="60">
+      <NuxtImg src="/images/whatsapp.webp" alt="WhatsApp" width="60" height="60" sizes="60px" loading="lazy" />
     </a>
   </div>
 </template>

@@ -6,6 +6,12 @@
     <!-- Hero 轮播 + 搜索 -->
     <HeroBanner />
 
+    <!-- 移動端專屬：服務宮格 + 推廣位 + 入會優惠券（PC 端隱藏） -->
+    <div class="mobile-only">
+      <MobileServiceGrid />
+      <MobileHomePromo />
+    </div>
+
 
     <!-- 中國短線 產品列表 -->
     <TourSection
@@ -57,7 +63,14 @@
             </div>
           </div>
 
-          <img class="why-choose__image" src="/images/why-choose.webp" alt="">
+          <NuxtImg
+            class="why-choose__image"
+            src="/images/why-choose.webp"
+            alt=""
+            width="640"
+            height="480"
+            loading="lazy"
+          />
 
           <div class="why-choose__col">
             <div v-for="item in benefitsRight" :key="item.title" class="why-choose__item">
@@ -126,8 +139,17 @@ import {
 } from '~/data/tours'
 import { faqGroups } from '~/data/faqs'
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
 useHead({
-  title: '旅遊360 | 首頁 - 世界各地旅行團、自由行、郵輪專家'
+  title: '旅遊360 | 首頁 - 世界各地旅行團、自由行、郵輪專家',
+  // 首頁結構化資料：網站實體（WebSite）＋旅行社實體（TravelAgency），兩者以 @id 互相引用
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: jsonLdGraph([websiteSchema(siteUrl), travelAgencySchema(siteUrl)])
+    }
+  ]
 })
 
 // 為什麼選擇旅遊360

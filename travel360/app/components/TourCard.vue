@@ -1,7 +1,14 @@
 <template>
   <NuxtLink :to="`/tour/${tour.id}`" class="tour-card">
     <div class="card-image">
-      <img :src="tour.image" :alt="tour.title" loading="lazy" />
+      <NuxtImg
+        :src="tour.image"
+        :alt="tour.title"
+        width="400"
+        height="200"
+        sizes="xs:100vw sm:50vw md:33vw lg:320px"
+        loading="lazy"
+      />
       <div class="card-tags">
         <span v-for="tag in tour.tags" :key="tag" class="tag" :class="getTagClass(tag)">
           {{ tag }}

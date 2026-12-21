@@ -5,6 +5,10 @@
       <slot />
     </main>
     <AppFooter />
+    <!-- 移動端全局底部導航 -->
+    <MobileBottomNav />
+    <!-- 移動端全局吸附式 WhatsApp 按鈕 -->
+    <MobileWhatsAppFab />
   </div>
 </template>
 

@@ -16,7 +16,14 @@
             class="guide-card"
           >
             <div class="guide-card__cover">
-              <img :src="guide.imageUrl" :alt="guide.title" loading="lazy" />
+              <NuxtImg
+                :src="guide.imageUrl"
+                :alt="guide.title"
+                width="360"
+                height="240"
+                sizes="xs:80vw sm:320px lg:360px"
+                loading="lazy"
+              />
             </div>
             <div class="guide-card__body">
               <h3 class="guide-card__title">{{ guide.title }}</h3>

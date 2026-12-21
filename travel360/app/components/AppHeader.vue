@@ -3,10 +3,14 @@
     <div class="container header-inner">
       <!-- Logo -->
       <NuxtLink to="/" class="logo">
-        <img
+        <NuxtImg
           src="/images/travel-360-logo.webp"
           alt="旅遊360 Travel 360 · 灃順集團"
           class="logo-img"
+          width="160"
+          height="87"
+          sizes="160px"
+          loading="eager"
         />
       </NuxtLink>
 
@@ -23,10 +27,10 @@
       <!-- 搜索 & 联系 -->
       <div class="header-actions">
         <div class="search-box whatsapp-box">
-          <img src ="/images/whatsapp-link.webp" alt="WhatsApp" />
+          <NuxtImg src="/images/whatsapp-link.webp" alt="WhatsApp" width="40" height="40" sizes="40px" loading="eager" />
           <p class="mg-">WhatsApp 報名: 85267374688</p>
         </div>
-        <a href="tel:21277577" class="hotline">
+        <a href="tel:21277577" class="hotline" data-track-placement="header-hotline">
           <span>報名熱線: 2127 7577</span>
         </a>
         <button class="menu-toggle" aria-label="選單" @click="menuOpen = !menuOpen">

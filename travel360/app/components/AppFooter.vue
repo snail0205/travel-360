@@ -23,10 +23,11 @@
             :key="c.label"
             :href="c.href"
             class="contact-row"
+            :data-track-placement="c.placement"
             v-bind="c.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {}"
           >
             <span class="contact-row__icon">
-              <img v-if="c.img" :src="c.img" :alt="c.label" />
+              <NuxtImg v-if="c.img" :src="c.img" :alt="c.label" width="40" height="40" sizes="28px" loading="lazy" />
               <UIcon v-else :name="c.icon ?? 'i-lucide-phone'" />
             </span>
             <span class="contact-row__label">{{ c.label }}</span>
@@ -43,7 +44,7 @@
               target="_blank"
               rel="noopener noreferrer"
             >
-              <img :src="social.icon" :alt="social.name" />
+              <NuxtImg :src="social.icon" :alt="social.name" width="48" height="48" sizes="24px" loading="lazy" />
             </a>
           </div>
         </div>
@@ -57,9 +58,13 @@
         </div>
 
         <NuxtLink to="/" class="footer-bottom__logo" aria-label="旅遊360 首頁">
-          <img
+          <NuxtImg
             src="/images/travel-360-logo.webp"
             alt="旅遊360 Travel 360 · 灃順集團"
+            width="150"
+            height="82"
+            sizes="150px"
+            loading="lazy"
           />
         </NuxtLink>
 
@@ -80,6 +85,8 @@ interface Contact {
   label: string
   value: string
   href: string
+  /** 埋點入口位置標記 */
+  placement: string
   img?: string
   icon?: string
 }
@@ -89,8 +96,8 @@ const whatsappHref =
   'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
 
 const contacts: Contact[] = [
-  { label: 'WhatsApp 報名', value: '85267374688', href: whatsappHref, img: '/images/whatsapp-link.webp' },
-  { label: '報名熱線', value: '2127 7577', href: 'tel:21277577', icon: 'i-lucide-phone' }
+  { label: 'WhatsApp 報名', value: '85267374688', href: whatsappHref, placement: 'footer-whatsapp', img: '/images/whatsapp-link.webp' },
+  { label: '報名熱線', value: '2127 7577', href: 'tel:21277577', placement: 'footer-hotline', icon: 'i-lucide-phone' }
 ]
 
 const socials = [

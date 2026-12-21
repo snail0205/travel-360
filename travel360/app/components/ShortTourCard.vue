@@ -2,7 +2,14 @@
   <!-- 封面图自带海报文案与价格，不叠加任何 HTML 文案/角标 -->
   <NuxtLink :to="`/tour/${tour.id}`" class="short-card">
     <div class="short-card__cover">
-      <img :src="tour.imageUrl" :alt="tour.title" loading="lazy" />
+      <NuxtImg
+        :src="tour.imageUrl"
+        :alt="tour.title"
+        width="400"
+        height="296"
+        sizes="xs:100vw sm:50vw md:33vw lg:320px"
+        loading="lazy"
+      />
     </div>
 
     <div class="short-card__body">

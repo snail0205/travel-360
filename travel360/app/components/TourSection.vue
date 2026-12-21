@@ -159,7 +159,7 @@ function scrollCities(dir: number) {
   margin-left: auto;
   padding: 8px 16px;
   border-radius: var(--radius-sm);
-  background: #18b157;
+  background: #15803d;
   color: #fff;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -168,7 +168,7 @@ function scrollCities(dir: number) {
 }
 
 .tour-section__more:hover {
-  background: #18b157;
+  background: #166534;
 }
 
 .tour-section__grid {

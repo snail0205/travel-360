@@ -16,10 +16,11 @@
 <script setup lang="ts">
 import { faqGroups, faqs } from '~/data/faqs'
 
-// FAQPage 結構化資料（Google 富媒體搜尋結果）
+const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
+// 結構化資料：FAQPage（Google 富媒體搜尋結果）＋ BreadcrumbList（首頁 > 常見問題）
 // 後期要擴充欄位（如 dateModified、author）時，直接改這個物件即可
-const faqSchema = {
-  '@context': 'https://schema.org',
+const faqPageSchema = {
   '@type': 'FAQPage',
   mainEntity: faqs.map(faq => ({
     '@type': 'Question',
@@ -36,7 +37,13 @@ useHead({
   script: [
     {
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(faqSchema)
+      innerHTML: jsonLdGraph([
+        faqPageSchema,
+        breadcrumbSchema(siteUrl, [
+          { label: '首頁', to: '/' },
+          { label: '常見問題' }
+        ])
+      ])
     }
   ]
 })

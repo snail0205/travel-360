@@ -6,15 +6,15 @@
   --color-primary: #1a6dd4;
   --color-primary-dark: #1456a8;
   --color-primary-light: #e8f1fc;
-  --color-accent: #ff6b35;
+  --color-accent: #c2410c;
   --color-accent-light: #fff1eb;
-  --color-success: #27ae60;
+  --color-success: #15803d;
   --color-warning: #f39c12;
   --color-danger: #e74c3c;
 
   --color-text: #2c3e50;
-  --color-text-light: #6b7c8d;
-  --color-text-muted: #95a5a6;
+  --color-text-light: #57687a;
+  --color-text-muted: #607182;
   --color-bg: #f5f7fa;
   --color-bg-white: #ffffff;
   --color-border: #e8ecf1;
@@ -32,6 +32,7 @@
 
   --header-height: 72px;
   --header-height-mobile: 56px;
+  --bottom-nav-height: 56px;
 
   --font-sans: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'PingFang HK', 'Microsoft YaHei', Roboto, Helvetica, Arial, sans-serif;
@@ -70,6 +71,13 @@
 @media (max-width: 768px) {
   .container {
     padding: 0 16px;
+  }
+}
+
+/* 僅移動端顯示的模塊：PC 端（>768px）整塊隱藏 */
+@media (min-width: 769px) {
+  .mobile-only {
+    display: none !important;
   }
 }
 

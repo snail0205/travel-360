@@ -250,7 +250,14 @@
             :class="{ 'is-highlighted': tour.id === highlightedTourId }"
           >
             <div class="card-cover">
-              <img :src="tour.imageUrl" :alt="tour.title" loading="lazy">
+              <NuxtImg
+                :src="tour.imageUrl"
+                :alt="tour.title"
+                width="400"
+                height="300"
+                sizes="xs:100vw sm:50vw lg:33vw"
+                loading="lazy"
+              ></NuxtImg>
             </div>
 
             <div class="card-body">
@@ -600,12 +607,23 @@ const faqItems: AccordionItem[] = [
   }
 ]
 
-useHead({
+const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
+useHead(() => ({
   title: '全部旅遊行程 | 旅遊360',
   meta: [
     { name: 'description', content: '瀏覽旅遊360 精選旅行團：廣東短線、中國長線、亞洲系列，可按目的地、價格、天數及包含服務篩選。' }
+  ],
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: jsonLdGraph([
+        breadcrumbSchema(siteUrl, breadcrumbItems.value),
+        tourItemListSchema(siteUrl, '全部旅遊行程', filteredTours.value)
+      ])
+    }
   ]
-})
+}))
 </script>
 
 <style scoped>

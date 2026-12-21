@@ -10,7 +10,16 @@
           <!-- 圖片畫廊 -->
           <div class="gallery">
             <div class="gallery__main">
-              <img :src="tour.gallery[currentImage]" :alt="tour.title">
+              <NuxtImg
+                :src="tour.gallery[currentImage]"
+                :alt="tour.title"
+                width="800"
+                height="600"
+                sizes="xs:100vw lg:640px"
+                loading="eager"
+                fetchpriority="high"
+                :preload="{ fetchPriority: 'high' }"
+              />
               <button
                 v-if="tour.gallery.length > 1"
                 type="button"
@@ -41,7 +50,7 @@
                 :aria-label="`查看第 ${idx + 1} 張圖片`"
                 @click="currentImage = idx"
               >
-                <img :src="img" alt="">
+                <NuxtImg :src="img" alt="" width="120" height="90" sizes="120px" loading="lazy" />
               </button>
             </div>
           </div>
@@ -79,9 +88,13 @@
                   target="_blank"
                   rel="noopener"
                   class="icon-btn icon-btn--wa"
+                  data-track-placement="tour-summary"
+                  :data-tour-code="tour?.code"
+                  :data-tour-title="tour?.title"
+                  :data-value="totalPrice"
                   aria-label="WhatsApp 查詢"
                 >
-                  <img src="/images/whatsapp.webp" alt="WhatsApp">
+                  <NuxtImg src="/images/whatsapp.webp" alt="WhatsApp" width="40" height="40" sizes="24px" loading="lazy" />
                 </a>
               </div>
             </div>
@@ -234,8 +247,17 @@
                     <span>預估團費</span>
                     <strong>HK${{ totalPrice.toLocaleString() }}</strong>
                   </div>
-                  <a :href="whatsappLink" target="_blank" rel="noopener" class="booking__cta">
-                    <UIcon name="i-lucide-message-circle" /> WhatsApp 查詢及報名
+                  <a
+                    :href="whatsappLink"
+                    target="_blank"
+                    rel="noopener"
+                    class="booking__cta"
+                    data-track-placement="tour-booking"
+                    :data-tour-code="tour?.code"
+                    :data-tour-title="tour?.title"
+                    :data-value="totalPrice"
+                  >
+                  WhatsApp 查詢及報名
                   </a>
                 </div>
               </div>
@@ -299,7 +321,15 @@
               </ul>
             </div>
           </div>
-          <img class="overview__image" :src="tour.overview.image" :alt="tour.title">
+          <NuxtImg
+            class="overview__image"
+            :src="tour.overview.image"
+            :alt="tour.title"
+            width="640"
+            height="480"
+            sizes="xs:100vw lg:480px"
+            loading="lazy"
+          />
         </div>
       </section>
 
@@ -318,7 +348,16 @@
         </div>
 
         <!-- 移動端：輕量客服提問入口（桌機隱藏） -->
-        <a :href="whatsappLink" target="_blank" rel="noopener" class="m-ask">
+        <a
+          :href="whatsappLink"
+          target="_blank"
+          rel="noopener"
+          class="m-ask"
+          data-track-placement="tour-m-ask"
+          :data-tour-code="tour?.code"
+          :data-tour-title="tour?.title"
+          :data-value="totalPrice"
+        >
           <span class="m-ask__icon"><UIcon name="i-lucide-message-circle-question-mark" /></span>
           <span class="m-ask__text">對日期、房型或行程有疑問？</span>
           <span class="m-ask__cta">聯絡客服 <UIcon name="i-lucide-chevron-right" /></span>
@@ -378,7 +417,7 @@
                     :class="{ 'seg__images--single': seg.images.length === 1 }"
                   >
                     <figure v-for="(img, ii) in seg.images" :key="ii" class="seg__figure">
-                      <img :src="img" :alt="seg.name ?? ''" loading="lazy">
+                      <NuxtImg :src="img" :alt="seg.name ?? ''" width="480" height="360" sizes="xs:100vw sm:50vw lg:480px" loading="lazy"></NuxtImg>
                       <figcaption v-if="seg.name">{{ seg.name }}</figcaption>
                     </figure>
                   </div>
@@ -402,7 +441,7 @@
 
             <div class="day-card">
               <button type="button" class="day-card__head" @click="toggleDay(day.day)">
-                <img :src="day.image" :alt="day.title" class="day-card__thumb">
+                <NuxtImg :src="day.image" :alt="day.title" class="day-card__thumb" width="200" height="150" sizes="200px" loading="lazy" />
                 <div class="day-card__intro">
                   <span class="day-card__no">第{{ day.day }}天</span>
                   <h3 class="day-card__title">{{ day.title }}</h3>
@@ -558,7 +597,7 @@
               </header>
               <p class="review__text">{{ review.content }}</p>
               <div class="review__images">
-                <img v-for="(img, i) in review.images" :key="i" :src="img" alt="" loading="lazy">
+                <NuxtImg v-for="(img, i) in review.images" :key="i" :src="img" alt="" width="120" height="120" sizes="120px" loading="lazy"></NuxtImg>
               </div>
             </div>
           </article>
@@ -607,8 +646,17 @@
         <UIcon name="i-lucide-share-2" />
         <span>分享</span>
       </button>
-      <a :href="whatsappLink" target="_blank" rel="noopener" class="m-actionbar__chat">
-        <img src="/images/whatsapp.webp" alt="">
+      <a
+        :href="whatsappLink"
+        target="_blank"
+        rel="noopener"
+        class="m-actionbar__chat"
+        data-track-placement="tour-actionbar"
+        :data-tour-code="tour?.code"
+        :data-tour-title="tour?.title"
+        :data-value="totalPrice"
+      >
+        <NuxtImg src="/images/whatsapp.webp" alt="" width="40" height="40" sizes="24px" loading="lazy" />
         <span>聯絡客服</span>
       </a>
       <button type="button" class="m-actionbar__book" @click="openBooking">立即預訂</button>
@@ -994,6 +1042,8 @@ watch(tour, (current) => {
     : (months.value[0]?.key ?? '')
 }, { immediate: true })
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
 useHead(() => {
   const current = tour.value
   if (!current) {
@@ -1007,25 +1057,27 @@ useHead(() => {
     script: [
       {
         type: 'application/ld+json',
-        innerHTML: JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'Product',
-          name: current.title,
-          description: current.subtitle,
-          image: current.gallery,
-          brand: { '@type': 'Brand', name: '旅遊360' },
-          aggregateRating: {
-            '@type': 'AggregateRating',
-            ratingValue: current.reviews.score,
-            reviewCount: current.reviews.total
+        innerHTML: jsonLdGraph([
+          {
+            '@type': 'Product',
+            name: current.title,
+            description: current.subtitle,
+            image: current.gallery,
+            brand: { '@type': 'Brand', name: '旅遊360' },
+            aggregateRating: {
+              '@type': 'AggregateRating',
+              ratingValue: current.reviews.score,
+              reviewCount: current.reviews.total
+            },
+            offers: {
+              '@type': 'Offer',
+              price: current.price,
+              priceCurrency: 'HKD',
+              availability: 'https://schema.org/InStock'
+            }
           },
-          offers: {
-            '@type': 'Offer',
-            price: current.price,
-            priceCurrency: 'HKD',
-            availability: 'https://schema.org/InStock'
-          }
-        })
+          breadcrumbSchema(siteUrl, items.value)
+        ])
       }
     ]
   }
@@ -1102,27 +1154,30 @@ useHead(() => {
 
 .summary__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 480px;
+  /* 左欄縮窄；右欄固定 480px 不變 */
+  grid-template-columns: minmax(0, 860px) 480px;
   gap: 28px;
-  align-items: start;
+  justify-content: space-between;
+  /* 讓左右兩欄等高：較矮的一欄自動撐到與較高的一欄相同高度 */
+  align-items: stretch;
 }
 
 /* 右側卡片：承載標題、資訊行、行程特色、集合地點與預訂控件 */
 .summary__card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 24px;
+  gap: 12px;
+  padding: 20px;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 12px;
 }
 
 .summary__title {
-  margin-bottom: 12px;
-  font-size: 1.375rem;
+  margin-bottom: 10px;
+  font-size: 1.15rem;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--text);
 }
 
@@ -1181,13 +1236,13 @@ useHead(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
   color: var(--muted);
-  font-size: 1.125rem;
+  font-size: 1rem;
   cursor: pointer;
   transition: var(--transition);
 }
@@ -1354,6 +1409,31 @@ useHead(() => {
   opacity: 1;
 }
 
+/* 桌機：左側畫廊撐滿右欄高度，主圖以 cover 裁切填充（不變形），縮略圖保持 4:3 貼底 */
+@media (min-width: 1101px) {
+  .gallery {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .gallery__main {
+    flex: 1 1 auto;
+    min-height: 300px;
+    aspect-ratio: auto;
+  }
+
+  /* 主圖以 contain 完整顯示（不裁切、不變形），多餘高度用底色填滿
+     若希望「填滿不留白」可改回 cover（會裁切海報左右） */
+  .gallery__main img {
+    object-fit: contain;
+  }
+
+  .gallery__thumbs {
+    flex: 0 0 auto;
+  }
+}
+
 /* ===== 預訂面板（置於右側卡片內） ===== */
 .booking__price-main {
   display: flex;
@@ -1368,7 +1448,7 @@ useHead(() => {
 }
 
 .booking__amount {
-  font-size: 2.25rem;
+  font-size: 1.9rem;
   font-weight: 800;
   line-height: 1.1;
 }
@@ -1408,7 +1488,7 @@ useHead(() => {
 
 /* 日曆 */
 .calendar {
-  padding-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -1481,7 +1561,7 @@ useHead(() => {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  min-height: 48px;
+  min-height: 42px;
   padding: 3px 0;
   border: 1px solid transparent;
   border-radius: 6px;

@@ -7,7 +7,18 @@
         class="slide"
         :class="{ active: idx === current }"
       >
-        <img :src="banner.image" :alt="banner.title" />
+        <NuxtImg
+          v-if="idx === current"
+          :src="banner.image"
+          :alt="banner.title"
+          format="webp"
+          :width="1536"
+          :height="439"
+          sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+          loading="eager"
+          fetchpriority="high"
+          :preload="{ fetchPriority: 'high' }"
+        />
       </div>
 
       <!-- 轮播指示器 -->
@@ -83,7 +94,6 @@
 
         <UButton
           to="/category"
-          icon="i-lucide-search"
           label="搜尋行程"
           color="success"
           size="lg"
@@ -228,6 +238,19 @@ const selectedCategory = ref('全部')
 }
 
 .indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.indicator::before {
+  content: '';
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -236,7 +259,7 @@ const selectedCategory = ref('全部')
   transition: var(--transition);
 }
 
-.indicator.active {
+.indicator.active::before {
   width: 32px;
   border-radius: 5px;
   background: #fff;
@@ -325,6 +348,17 @@ const selectedCategory = ref('全部')
   cursor: pointer;
 }
 
+/* CTA 用較深的綠色底，確保白色文字對比度 ≥ 4.5:1 */
+.search-submit {
+  background: #15803d;
+  /* UButton 內層為 inline-flex，撐滿寬度後內容會貼左，這裡讓圖示＋文字置中 */
+  justify-content: center;
+}
+
+.search-submit:hover {
+  background: #166534;
+}
+
 .search-field :deep(.date-btn),
 .search-field :deep(.search-submit) {
   width: 100%;
@@ -350,17 +384,22 @@ const selectedCategory = ref('全部')
   }
 
   .indicator {
+    width: 44px;
+    height: 44px;
+  }
+
+  .indicator::before {
     width: 8px;
     height: 8px;
   }
 
-  .indicator.active {
+  .indicator.active::before {
     width: 24px;
   }
 
   .hero-nav {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 3rem;
+    height: 3rem;
     font-size: 1.75rem;
   }
 
