@@ -49,19 +49,28 @@
 
     <!-- 主體：左側篩選側欄 + 右側產品列表 -->
     <div class="container category-body">
+      <!-- 行動端：篩選面板遮罩，點擊關閉 -->
+      <div
+        v-show="mobileFiltersOpen"
+        class="filter-overlay"
+        aria-hidden="true"
+        @click="mobileFiltersOpen = false"
+      />
+
       <aside class="filter-sidebar" :class="{ 'is-open': mobileFiltersOpen }" aria-label="產品篩選">
         <div class="filter-head">
-          <button
-            type="button"
-            class="filter-head__toggle-btn"
-            :aria-expanded="mobileFiltersOpen"
-            aria-label="展開或收合篩選條件"
-            @click="mobileFiltersOpen = !mobileFiltersOpen"
-          >
-            <span class="filter-head__title">篩選</span>
-            <UIcon name="i-lucide-chevron-down" class="filter-head__toggle" />
-          </button>
-          <button type="button" class="filter-reset" @click="resetAll">重置全部</button>
+          <span class="filter-head__title">篩選</span>
+          <div class="filter-head__actions">
+            <button type="button" class="filter-reset" @click="resetAll">重置全部</button>
+            <button
+              type="button"
+              class="filter-head__close"
+              aria-label="關閉篩選"
+              @click="mobileFiltersOpen = false"
+            >
+              <UIcon name="i-lucide-x" />
+            </button>
+          </div>
         </div>
 
         <!-- 目的地 -->
@@ -224,11 +233,22 @@
             </label>
           </div>
         </section>
+
+        <!-- 行動端：套用條件並關閉面板 -->
+        <div class="filter-foot">
+          <button type="button" class="filter-apply" @click="mobileFiltersOpen = false">
+            查看 {{ filteredTours.length }} 個行程
+          </button>
+        </div>
       </aside>
 
       <section class="results" aria-label="產品列表">
         <!-- 結果工具欄 -->
         <div class="results-toolbar">
+          <button type="button" class="filter-trigger" @click="mobileFiltersOpen = true">
+            <UIcon name="i-lucide-funnel" />
+            篩選
+          </button>
           <p class="results-count">共 <strong>{{ filteredTours.length }}</strong> 個行程可用</p>
           <label class="sort-control">
             <span class="sort-control__label">排序方式</span>
@@ -409,8 +429,13 @@ const openGroups = reactive({
   services: true
 })
 
-// 行動端：整塊篩選面板預設收合，點「篩選」標題列展開（桌面端不受影響）
+// 行動端：整塊篩選面板預設收合，點「篩選」按鈕以底部彈層開啟（桌面端不受影響）
 const mobileFiltersOpen = ref(false)
+
+// 彈層開啟時鎖定背景滾動，避免滑動穿透
+watch(mobileFiltersOpen, (open) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+})
 
 // ===== 搜尋欄分類下拉（與側欄分類複選框共用同一狀態） =====
 const searchCategory = computed<CatalogCategory | 'all'>({
@@ -581,6 +606,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerup', clearActiveThumb)
+  document.body.style.overflow = ''
 })
 
 // ===== 常見問題 =====
@@ -803,21 +829,18 @@ useHead(() => ({
   text-decoration: underline;
 }
 
-.filter-head__toggle-btn {
+.filter-head__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-family: inherit;
-  color: inherit;
-  cursor: default;
+  gap: 12px;
 }
 
-/* 行動端才顯示的收合指示箭頭 */
-.filter-head__toggle {
+/* 以下元素僅在行動端出現 */
+.filter-head__close,
+.filter-trigger,
+.filter-overlay,
+.filter-foot {
   display: none;
-  font-size: 1rem;
-  color: var(--cat-muted);
-  transition: transform 0.2s ease;
 }
 
 .filter-group {
@@ -1405,43 +1428,128 @@ useHead(() => ({
     margin-top: 16px;
   }
 
-  /* 篩選側欄：收合成可點擊的「篩選」標題列 */
+  /* 篩選：只保留漏斗圖示按鈕，點擊後由底部彈層顯示完整條件表單 */
+  .filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    order: 1;
+    flex: 1 1 100%;
+    height: 42px;
+    border: 1px solid var(--cat-border);
+    border-radius: 10px;
+    background: #fff;
+    font-family: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--cat-text);
+    cursor: pointer;
+  }
+
+  .filter-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    background: rgba(15, 23, 42, 0.45);
+  }
+
   .filter-sidebar {
-    padding: 0 16px;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1501;
+    max-height: 82vh;
+    overflow-y: auto;
+    padding: 18px 18px 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.2);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.32s;
+  }
+
+  .filter-sidebar.is-open {
+    transform: translateY(0);
+    visibility: visible;
   }
 
   .filter-head {
     padding-bottom: 14px;
   }
 
-  .filter-head__toggle-btn {
+  .filter-head__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--cat-border);
+    border-radius: 50%;
+    background: #fff;
+    font-size: 0.875rem;
+    color: var(--cat-text);
     cursor: pointer;
   }
 
-  .filter-head__toggle {
+  .filter-foot {
     display: block;
+    position: sticky;
+    bottom: 0;
+    margin: 16px -18px 0;
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 1px solid var(--cat-border-soft);
   }
 
-  .filter-sidebar.is-open .filter-head {
-    border-bottom: 1px solid var(--cat-border-soft);
+  .filter-apply {
+    width: 100%;
+    height: 44px;
+    border: none;
+    border-radius: 10px;
+    background: var(--cat-ink);
+    color: #fff;
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
   }
 
-  .filter-sidebar.is-open .filter-head__toggle {
-    transform: rotate(180deg);
+  /* 產品列表：由單欄堆疊改為橫向可滑動的卡片軌道 */
+  .product-grid {
+    display: flex;
+    gap: 12px;
+    margin: 0 -16px;
+    padding: 2px 16px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
 
-  .filter-sidebar:not(.is-open) .filter-group {
+  .product-grid::-webkit-scrollbar {
     display: none;
   }
 
-  .product-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+  .product-card {
+    flex: 0 0 72%;
+    scroll-snap-align: start;
   }
 
   .results-toolbar {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
+  }
+
+  .results-count {
+    order: 2;
+  }
+
+  .sort-control {
+    order: 3;
   }
 
   .results-count,
@@ -1492,6 +1600,11 @@ useHead(() => ({
 
   .price-inputs {
     gap: 6px;
+  }
+
+  /* 窄螢幕：卡片略寬，滑動時更容易閱讀 */
+  .product-card {
+    flex: 0 0 78%;
   }
 
   .search-seg__icon {

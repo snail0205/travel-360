@@ -34,7 +34,9 @@ defineProps<{ tour: ShortTour }>()
 .short-card {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  /* 不設 height:100%：flex/grid 容器預設 align-items:stretch 已可令卡片等高；
+     一旦指定高度，項目 cross-size 不再是 auto，stretch 便失效，
+     橫向滑動軌道內各卡會退回按自身內容高度顯示（日期/標題多一行的卡就更高，meta 行錯位） */
   background: #fff;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -69,8 +71,13 @@ defineProps<{ tour: ShortTour }>()
   padding: 12px 14px 14px;
 }
 
-/* 第 1 行：出發時間 */
+/* 第 1 行：出發時間（最多 2 行，超出以 … 省略，避免個別卡片因日期過長而拉高整行） */
 .short-card__schedule {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin-bottom: 6px;
   font-size: 0.8125rem;
   color: var(--color-accent);

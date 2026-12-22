@@ -67,7 +67,10 @@ export function getSitemapEntries(siteUrl: string): SitemapEntry[] {
     { loc: `${siteUrl}/category?cat=china-long`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${siteUrl}/category?cat=asia`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${siteUrl}/faq`, changefreq: 'monthly', priority: '0.6' },
-    { loc: `${siteUrl}/branches`, changefreq: 'monthly', priority: '0.6' }
+    { loc: `${siteUrl}/branches`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${siteUrl}/about-us`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${siteUrl}/terms`, changefreq: 'yearly', priority: '0.3' },
+    { loc: `${siteUrl}/privacy`, changefreq: 'yearly', priority: '0.3' }
   ]
 
   for (const id of getAllTourIds()) {
@@ -272,6 +275,10 @@ export function buildLlmsTxt(siteUrl: string): string {
   lines.push(`- [首頁](${siteUrl}/)：品牌簡介、產品分類、精選旅行團、旅遊攻略與常見問題。`)
   lines.push(`- [旅行團列表](${siteUrl}/category)：可依目的地、分類與價格篩選 24 條示範產品。`)
   lines.push(`- [常見問題](${siteUrl}/faq)：報名預訂、行程變動與退款、證件保險、客製化服務共 4 類問題。`)
+  lines.push(`- [關於我們](${siteUrl}/about-us)：公司簡介、產品與服務、服務承諾及全港分行網絡。`)
+  lines.push(`- [分行地址](${siteUrl}/branches)：全港 12 間分行地址及聯絡電話。`)
+  lines.push(`- [用戶協議](${siteUrl}/terms)：預訂付款、行程變更、取消退款、責任限制及適用法律等服務條款。`)
+  lines.push(`- [隱私政策](${siteUrl}/privacy)：個人資料的收集、使用、分享、保安及查閱更正權利。`)
   lines.push('')
 
   lines.push('## 產品分類')

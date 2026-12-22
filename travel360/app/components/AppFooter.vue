@@ -69,8 +69,8 @@
         </NuxtLink>
 
         <div class="footer-bottom__links">
-          <a href="#">《用戶協議》</a>
-          <a href="#">《隱私政策》</a>
+          <NuxtLink to="/terms">《用戶協議》</NuxtLink>
+          <NuxtLink to="/privacy">《隱私政策》</NuxtLink>
         </div>
       </div>
     </div>
@@ -133,7 +133,7 @@ const navGroups = [
   {
     title: '關於我們',
     items: [
-      { label: '公司簡介', to: '#' },
+      { label: '公司簡介', to: '/about-us' },
       { label: '分行地址', to: '/branches' },
       { label: '加盟合作', to: '#' },
       { label: '加入我們', to: '#' },
@@ -327,8 +327,19 @@ const navGroups = [
 
   .footer-nav {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 28px 24px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px 16px;
+  }
+
+  /* 三欄並排需縮小字級，避免標題與長項目擠壓換行 */
+  .footer-col h4 {
+    margin-bottom: 12px;
+    font-size: 0.8125rem;
+  }
+
+  .footer-link {
+    padding: 4px 0;
+    font-size: 0.75rem;
   }
 
   .footer-bottom {

@@ -218,6 +218,7 @@
 
 <script setup lang="ts">
 import { getGuideById, getTourById, guideAuthor } from '~/data/tours'
+import type { GuideReview } from '~/data/tours'
 import type { BreadcrumbItem, AccordionItem } from '@nuxt/ui'
 
 const items = computed<BreadcrumbItem[]>(() => [
@@ -246,51 +247,13 @@ const faqs = computed<AccordionItem[]>(() =>
   }))
 )
 
-// 旅客評價（示範用 mock 資料）
-interface GuideReview {
-  name: string
-  rating: number
-  date: string
-  tour?: string
-  text: string
-}
+// 旅客評價：按攻略取用各自的 mock 資料
+const reviewList = ref<GuideReview[]>([...(guide.value?.reviews ?? [])])
 
-const reviewList = ref<GuideReview[]>([
-  {
-    name: 'Karen T.',
-    rating: 5,
-    date: '2026-12-16',
-    tour: '北京5天團',
-    text: '跟住呢篇攻略嘅路線走，第二日一早就去咗首鋼園滑雪大跳台，避開晒人潮，影相一流！領隊提醒要提早預約故宮，真係冇白行，成個行程好順。'
-  },
-  {
-    name: '陳小明',
-    rating: 5,
-    date: '2026-12-11',
-    tour: '北京5天團',
-    text: '帶住兩個小朋友去，攻略提到嘅親子節奏安排真係好實用，每日都唔會太趕。導遊講解生動，小朋友聽得津津有味，回程仲一直問幾時再去。'
-  },
-  {
-    name: '會員 M3***07',
-    rating: 5,
-    date: '2026-12-05',
-    tour: '北京5天團',
-    text: '最欣賞文中提醒嘅「週一閉館」同實名預約事項，如果唔係真係會摸門釘。酒店乾淨、膳食有驚喜，全程冇強制購物，好放心。'
-  },
-  {
-    name: 'Eric L.',
-    rating: 4,
-    date: '2026-11-28',
-    tour: '北京5天團',
-    text: '整體安排唔錯，景點好豐富，唯一係第三日行得比較多，長者要留意體力。領隊好細心，會幫手攞行李同影相，值得一讚。'
-  },
-  {
-    name: 'Winnie Ho',
-    rating: 5,
-    date: '2026-11-20',
-    text: '第一次跟團，睇完呢篇攻略先決定報名，完全冇令我失望。由報名到出發，客服都回覆得好快，行程細節交代清楚，下次都會再搵佢哋幫手。'
-  }
-])
+// 切换文章时重置为本篇的評價
+watch(guideId, () => {
+  reviewList.value = [...(guide.value?.reviews ?? [])]
+})
 
 const averageRating = computed(() => {
   if (!reviewList.value.length) return '0.0'

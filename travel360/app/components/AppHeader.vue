@@ -81,7 +81,7 @@ const baseNavItems: { id: NavId; label: string; to: string }[] = [
   { id: 'rail', label: '高鐵', to: '/high-speed-rail' },
   { id: 'blog', label: '攻略', to: '/#blog' },
   { id: 'branch', label: '分行地址', to: '/branches' },
-  { id: 'about', label: '關於我們', to: '#' }
+  { id: 'about', label: '關於我們', to: '/about-us' }
 ]
 
 // ===== 導航高亮：同一時間只亮一項 =====
@@ -101,6 +101,7 @@ const activeNavId = computed<NavId | ''>(() => {
   if (route.path === '/category' || route.path.startsWith('/category/')) return 'category'
   if (route.path === '/high-speed-rail') return 'rail'
   if (route.path === '/branches') return 'branch'
+  if (route.path === '/about-us') return 'about'
   return ''
 })
 

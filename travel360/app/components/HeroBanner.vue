@@ -7,18 +7,33 @@
         class="slide"
         :class="{ active: idx === current }"
       >
-        <NuxtImg
-          v-if="idx === current"
-          :src="banner.image"
-          :alt="banner.title"
-          format="webp"
-          :width="1536"
-          :height="439"
-          sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
-          loading="eager"
-          fetchpriority="high"
-          :preload="{ fetchPriority: 'high' }"
-        />
+        <template v-if="idx === current">
+          <!-- 底層：同一張海報放大模糊，僅在行動端用來填滿容器（純裝飾） -->
+          <NuxtImg
+            class="slide__bg"
+            :src="banner.image"
+            alt=""
+            aria-hidden="true"
+            format="webp"
+            :width="1536"
+            :height="439"
+            sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+            loading="eager"
+          />
+          <!-- 前景：海報本體 -->
+          <NuxtImg
+            class="slide__img"
+            :src="banner.image"
+            :alt="banner.title"
+            format="webp"
+            :width="1536"
+            :height="439"
+            sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+            loading="eager"
+            fetchpriority="high"
+            :preload="{ fetchPriority: 'high' }"
+          />
+        </template>
       </div>
 
       <!-- 轮播指示器 -->
@@ -115,12 +130,24 @@ function onTouchEnd(e: TouchEvent) {
   opacity: 1;
 }
 
-.slide img {
+.slide__bg,
+.slide__img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
+}
+
+/* 模糊底圖僅行動端使用，桌機隱藏 */
+.slide__bg {
+  display: none;
+  object-fit: cover;
+}
+
+.slide__img {
   object-fit: cover;
   object-position: 20% center;
-  display: block;
 }
 
 .indicators {
@@ -216,12 +243,20 @@ function onTouchEnd(e: TouchEvent) {
 }
 
 @media (max-width: 768px) {
-  /* 移動端：橫幅改為 16:9，取中央構圖，避免過矮變成細條 */
+  /* 移動端：海報比例極寬（約 3.2–3.7:1），改用「模糊底圖填滿 + 前景 contain 完整顯示」，
+     避免 16:9 cover 把左右兩側內容裁掉 */
   .hero-slides {
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 2.4 / 1;
   }
 
-  .slide img {
+  .slide__bg {
+    display: block;
+    filter: blur(18px);
+    transform: scale(1.15);
+  }
+
+  .slide__img {
+    object-fit: contain;
     object-position: center;
   }
 
