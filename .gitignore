@@ -1,0 +1,28 @@
+# Node dependencies
+node_modules/
+
+# Nuxt dev/build outputs
+.output/
+.nuxt/
+.data/
+.nitro/
+.cache/
+dist/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Local env files
+.env
+.env.*
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.fleet/
+.vscode/*
+!.vscode/extensions.json
