@@ -43,7 +43,7 @@ export default defineNuxtConfig({
   //   NUXT_PUBLIC_GSC_VERIFICATION    Google Search Console 驗證碼
   runtimeConfig: {
     public: {
-      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://www.t360.com.hk/tourist-pc/home',
       ga4Id: process.env.NUXT_PUBLIC_GA4_ID || '',
       metaPixelId: process.env.NUXT_PUBLIC_META_PIXEL_ID || '',
       gscVerification: process.env.NUXT_PUBLIC_GSC_VERIFICATION || ''
