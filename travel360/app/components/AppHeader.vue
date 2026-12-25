@@ -27,11 +27,11 @@
       <!-- 搜索 & 联系 -->
       <div class="header-actions">
         <div class="search-box whatsapp-box">
-          <NuxtImg src="/images/whatsapp-link.webp" alt="WhatsApp" width="40" height="40" sizes="40px" loading="eager" />
-          <p class="mg-">WhatsApp 報名: 85267374688</p>
+          <NuxtImg :src="whatsappIcon" alt="WhatsApp" width="40" height="40" sizes="40px" loading="eager" />
+          <p class="mg-">WhatsApp 報名: {{ whatsappText }}</p>
         </div>
-        <a href="tel:21277577" class="hotline" data-track-placement="header-hotline">
-          <span>報名熱線: 2127 7577</span>
+        <a :href="hotlineHref" class="hotline" data-track-placement="header-hotline">
+          <span>報名熱線: {{ hotlineText }}</span>
         </a>
         <button class="menu-toggle" aria-label="選單" @click="menuOpen = !menuOpen">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -71,10 +71,10 @@
 const route = useRoute()
 const isTourDetail = computed(() => route.path.startsWith('/tour/'))
 
-// 旅行社不設自由行與郵輪，改以「廣東短線」（跳轉首頁廣東短線板塊）與「高鐵」（高鐵系列頁）取代
-type NavId = 'home' | 'category' | 'guangdong' | 'rail' | 'blog' | 'branch' | 'about'
+// 導航項：CMS 有設定時用後台菜單，否則回退內建（旅行社不設自由行與郵輪）
+type NavItem = { id: string; label: string; to: string }
 
-const baseNavItems: { id: NavId; label: string; to: string }[] = [
+const fallbackNav: NavItem[] = [
   { id: 'home', label: '首頁', to: '/' },
   { id: 'category', label: '旅行團', to: '/category' },
   { id: 'guangdong', label: '廣東短線', to: '/#guangdong' },
@@ -84,56 +84,75 @@ const baseNavItems: { id: NavId; label: string; to: string }[] = [
   { id: 'about', label: '關於我們', to: '/about-us' }
 ]
 
-// ===== 導航高亮：同一時間只亮一項 =====
-// 首頁依滾動位置在「首頁 / 廣東短線 / 攻略」之間切換；其他頁面依路由匹配
-type HomeSection = 'home' | 'guangdong' | 'blog'
-const headerEl = ref<HTMLElement | null>(null)
-const scrollSection = ref<HomeSection | null>(null)
+const { global, menu } = useCmsChrome()
 
-const activeNavId = computed<NavId | ''>(() => {
+const navSource = computed<NavItem[]>(() => {
+  const items = menu.value?.items ?? []
+  return items.length ? items.map(item => ({ id: item.id, label: item.label, to: item.to })) : fallbackNav
+})
+
+// 頁首右側聯絡資訊（CMS global；為空時回退內建）
+const whatsappContact = computed(() => global.value?.contacts.find(c => c.type === 'whatsapp') ?? null)
+const hotlineContact = computed(() => global.value?.contacts.find(c => c.type === 'phone') ?? null)
+const whatsappText = computed(() => whatsappContact.value?.label || '85267374688')
+const whatsappIcon = computed(() => whatsappContact.value?.icon || '/images/whatsapp-link.webp')
+const hotlineText = computed(() => hotlineContact.value?.label || '2127 7577')
+const hotlineHref = computed(() => hotlineContact.value?.href || 'tel:21277577')
+
+// ===== 導航高亮：同一時間只亮一項 =====
+// 首頁依滾動位置在「首頁 / 各錨點板塊」之間切換；其他頁面依路由匹配
+const headerEl = ref<HTMLElement | null>(null)
+const homeAnchorIds = computed(() =>
+  navSource.value
+    .filter(item => item.to.startsWith('/#'))
+    .map(item => ({ id: item.id, anchor: item.to.slice(2) }))
+)
+const homeNavId = computed(() => navSource.value.find(item => item.to === '/')?.id ?? '')
+const scrollSection = ref<string | null>(null)
+
+const activeNavId = computed<string>(() => {
   if (route.path === '/') {
     if (scrollSection.value) return scrollSection.value
     // SSR 或尚未完成滾動偵測時的初始值：依網址 hash 決定
-    if (route.hash === '#guangdong') return 'guangdong'
-    if (route.hash === '#blog') return 'blog'
-    return 'home'
+    const fromHash = homeAnchorIds.value.find(a => route.hash === `#${a.anchor}`)
+    return fromHash?.id ?? homeNavId.value
   }
-  if (route.path === '/category' || route.path.startsWith('/category/')) return 'category'
-  if (route.path === '/high-speed-rail') return 'rail'
-  if (route.path === '/branches') return 'branch'
-  if (route.path === '/about-us') return 'about'
-  return ''
+  const match = navSource.value.find(
+    item => !item.to.startsWith('/#') && (route.path === item.to || route.path.startsWith(`${item.to}/`))
+  )
+  return match?.id ?? ''
 })
 
 // 點擊錨點後平滑滾動期間先鎖定點擊項，避免途中閃回其他項
-let clickTarget: 'guangdong' | 'blog' | null = null
+let clickTarget: string | null = null
 let clickTimer: ReturnType<typeof setTimeout> | undefined
 
 function updateScrollSection() {
   if (!import.meta.client || route.path !== '/') return
   // 激活線：固定頁首底部再往下 24px（與 anchors 的 scroll-margin-top 對應）
   const line = (headerEl.value?.offsetHeight ?? 0) + 24
-  const gd = document.getElementById('guangdong')?.getBoundingClientRect()
-  const blog = document.getElementById('blog')?.getBoundingClientRect()
-  const inRange = (rect?: DOMRect) => !!rect && rect.top <= line && rect.bottom > line
+  const inRange = (anchor: string) => {
+    const rect = document.getElementById(anchor)?.getBoundingClientRect()
+    return !!rect && rect.top <= line && rect.bottom > line
+  }
 
   if (clickTarget) {
-    const targetRect = clickTarget === 'blog' ? blog : gd
+    const target = homeAnchorIds.value.find(a => a.id === clickTarget)
     // 仍在平滑滾動途中：維持點擊項高亮
-    if (!inRange(targetRect)) return
+    if (target && !inRange(target.anchor)) return
     clickTarget = null
     if (clickTimer) clearTimeout(clickTimer)
   }
 
-  // 僅在所屬區塊範圍內時點亮「廣東短線／攻略」；
-  // 其餘區塊（Hero 搜尋、中國長線、亞洲系列、為什麼選擇旅遊360、常見問題）一律回到「首頁」
-  if (inRange(blog)) scrollSection.value = 'blog'
-  else if (inRange(gd)) scrollSection.value = 'guangdong'
-  else scrollSection.value = 'home'
+  // 僅在所屬板塊範圍內時點亮對應錨點項；
+  // 其餘區塊（Hero 搜尋、產品列表之間的間隔區、為什麼選擇旅遊360、常見問題等）一律回到「首頁」
+  const hit = homeAnchorIds.value.find(a => inRange(a.anchor))
+  scrollSection.value = hit ? hit.id : homeNavId.value
 }
 
-function handleNavClick(id: NavId) {
-  if (id !== 'guangdong' && id !== 'blog') return
+function handleNavClick(id: string) {
+  const item = navSource.value.find(i => i.id === id)
+  if (!item || !item.to.startsWith('/#')) return
   clickTarget = id
   scrollSection.value = id
   if (clickTimer) clearTimeout(clickTimer)
@@ -144,14 +163,14 @@ function handleNavClick(id: NavId) {
 }
 
 const navItems = computed(() =>
-  baseNavItems.map(item => ({
+  navSource.value.map(item => ({
     ...item,
     active: item.id === activeNavId.value,
     onSelect: () => handleNavClick(item.id)
   }))
 )
 
-function onMobileNavClick(id: NavId) {
+function onMobileNavClick(id: string) {
   handleNavClick(id)
   menuOpen.value = false
 }

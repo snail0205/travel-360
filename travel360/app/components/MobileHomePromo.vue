@@ -2,9 +2,9 @@
   <section class="m-promo">
     <!-- 推廣 Banner（錨點 #offers 供底部導航「優惠」定位） -->
     <div class="container">
-      <NuxtLink id="offers" to="/category" class="m-promo__banner">
+      <NuxtLink id="offers" :to="bannerTo" class="m-promo__banner">
         <NuxtImg
-          src="/images/carousel-4.webp"
+          :src="bannerImage"
           alt="旅遊360 精選旅遊優惠"
           width="720"
           height="206"
@@ -17,9 +17,9 @@
     <!-- 精選優惠卡片 -->
     <div class="container m-promo__cards">
       <NuxtLink
-        v-for="tour in promoTours"
-        :key="tour.id"
-        :to="`/tour/${tour.id}`"
+        v-for="tour in promoCards"
+        :key="tour.tourId"
+        :to="`/tour/${tour.tourId}`"
         class="m-promo-card"
       >
         <div class="m-promo-card__cover">
@@ -34,7 +34,7 @@
         </div>
         <div class="m-promo-card__body">
           <h3 class="m-promo-card__title">{{ tour.title }}</h3>
-          <p class="m-promo-card__price">HK${{ tour.price }}<span> 起</span></p>
+          <p v-if="tour.price != null" class="m-promo-card__price">HK${{ tour.price }}<span> 起</span></p>
         </div>
       </NuxtLink>
     </div>
@@ -53,8 +53,33 @@
 <script setup lang="ts">
 import { asiaTours } from '~/data/tours'
 
-// 精選優惠卡片：取亞洲系列中的日本、韓國團（真實資料，非造數）
-const promoTours = asiaTours.filter(tour => tour.id === 'ARB005' || tour.id === 'AHG014')
+// CMS 首頁裝修可傳入；為空時回退內建推廣位與精選團號
+interface PromoCard {
+  tourId: string
+  title: string
+  imageUrl: string
+  price?: number
+}
+
+const props = withDefaults(
+  defineProps<{
+    items?: PromoCard[]
+    bannerImage?: string
+    bannerTo?: string
+  }>(),
+  {
+    items: () => [],
+    bannerImage: '/images/carousel-4.webp',
+    bannerTo: '/category'
+  }
+)
+
+// 內建精選：取亞洲系列中的日本、韓國團（真實資料，非造數）
+const defaultCards: PromoCard[] = asiaTours
+  .filter(tour => tour.id === 'ARB005' || tour.id === 'AHG014')
+  .map(tour => ({ tourId: tour.id, title: tour.title, imageUrl: tour.imageUrl, price: tour.price }))
+
+const promoCards = computed(() => (props.items.length ? props.items : defaultCards))
 </script>
 
 <style scoped>

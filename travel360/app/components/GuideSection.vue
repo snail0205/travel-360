@@ -58,11 +58,10 @@
 </template>
 
 <script setup lang="ts">
-import type { Guide } from '~/data/tours'
-
+// 只依賴卡片實際用到的欄位，內建攻略與 CMS 攻略卡片皆可傳入
 defineProps<{
   title: string
-  guides: Guide[]
+  guides: { id: string; imageUrl: string; title: string; summary: string }[]
 }>()
 
 const trackEl = ref<HTMLElement | null>(null)

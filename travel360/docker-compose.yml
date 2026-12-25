@@ -1,0 +1,71 @@
+# 本地开发 / 首版单机部署的基础设施
+# MySQL 8.4（CMS 业务库）
+#
+# 媒体存储说明：MinIO 已於 2025-09 从 Docker Hub 撤下官方镜像（minio/minio、minio/mc 均 404），
+# 故本地开发改用文件系统存储（MEDIA_LOCAL_DIR=./storage/media，见 .env），
+# 生产环境用 COS / OSS 等 S3 兼容对象存储，走同一套 storage 适配层。
+#
+# 用法：
+#   docker compose up -d            启动 mysql
+#   docker compose --profile tools up -d   额外启动 adminer（DB 图形界面，http://localhost:8081）
+#   docker compose logs -f mysql    查看日志
+#   docker compose down             停止（数据保留在命名卷中）
+#   docker compose down -v          停止并删除数据卷（会清空数据库，慎用）
+#
+# 变量来自仓库根目录的 .env（可参考 .env.example）
+
+name: t360-cms
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: t360-cms-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      # 数据库内统一按 UTC 存储，展示时区由应用层转 Asia/Hong_Kong
+      - --default-time-zone=+00:00
+      - --max-connections=120
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-t360-root-pass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-travel360_cms}
+      MYSQL_USER: ${MYSQL_USER:-cms}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-cms-pass}
+      TZ: Asia/Hong_Kong
+    ports:
+      # 宿主机 3307，避免与本机已安装的 MySQL（3306）冲突
+      - "${MYSQL_HOST_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot --password=\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - t360
+
+  # 数据库图形界面，仅按需启动：docker compose --profile tools up -d
+  adminer:
+    image: adminer:latest
+    container_name: t360-cms-adminer
+    restart: unless-stopped
+    profiles: ["tools"]
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    ports:
+      - "${ADMINER_HOST_PORT:-8081}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - t360
+
+volumes:
+  mysql-data:
+
+networks:
+  t360:
+    driver: bridge

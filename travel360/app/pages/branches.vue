@@ -77,7 +77,7 @@
               <NuxtImg
                 class="branch-card__img"
                 :src="branch.image"
-                :alt="`${branch.name}門市`"
+                :alt="branch.imageAlt || `${branch.name}門市`"
                 sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 400px"
                 format="webp"
                 loading="lazy"
@@ -105,42 +105,19 @@
 </template>
 
 <script setup lang="ts">
-interface Branch {
-  /** 門店代碼，同時對應 /images 下的圖片檔名 */
-  code: string
-  name: string
-  image: string
-  address: string
-  phone: string
-  tel: string
-  flagship?: boolean
-}
-
-const branches: Branch[] = [
-  { code: 'MK', name: '旺角分行', image: '/images/MK.png', address: '旺角 招商永隆銀行中心 3樓313室', phone: '2332 6933', tel: 'tel:23326933' },
-  { code: 'MK-Eurpoe', name: '旺角歐洲分行', image: '/images/MK-Eurpoe.png', address: '旺角 招商永隆銀行中心 3樓313B室', phone: '2332 6933', tel: 'tel:23326933' },
-  { code: 'CB', name: '銅鑼灣分行', image: '/images/CB.png', address: '銅鑼灣 恒隆中心 7樓707室', phone: '2126 7266', tel: 'tel:21267266', flagship: true },
-  { code: 'TW', name: '荃灣分行', image: '/images/TW.png', address: '荃灣 南豐中心 1樓A19號鋪', phone: '2151 5009', tel: 'tel:21515009' },
-  { code: 'SM', name: '石門分行', image: '/images/SM.jpg', address: '石門 京瑞廣場2期 138B3號鋪', phone: '2566 3288', tel: 'tel:25663288' },
-  { code: 'SS', name: '上水分行', image: '/images/SS.png', address: '上水 名都商場 2樓46B鋪', phone: '2123 9878', tel: 'tel:21239878' },
-  { code: 'TM', name: '屯門分行', image: '/images/TM.jpg', address: '屯門 華都花園商場 1樓地下29號鋪', phone: '2151 5038', tel: 'tel:21515038' },
-  { code: 'TP', name: '大埔分行', image: '/images/TP.png', address: '大埔 寶湖花園商場 L2 213B1舖', phone: '2121 0500', tel: 'tel:21210500' },
-  { code: 'KT', name: '觀塘分行', image: '/images/KT.png', address: '觀塘 鱈魚恤中心 13樓20號鋪', phone: '2116 0023', tel: 'tel:21160023' },
-  { code: 'CW', name: '柴灣分行', image: '/images/CW.png', address: '柴灣 新翠花園商場 L4-29,36,37號鋪', phone: '2180 7101', tel: 'tel:21807101' },
-  { code: 'TS', name: '天水圍分行', image: '/images/TS.png', address: '天水圍 新北江原宿商場 1樓D25鋪', phone: '2122 9399', tel: 'tel:21229399' },
-  { code: 'YL', name: '元朗分行', image: '/images/YL.png', address: '元朗 合益廣場 1樓C9鋪', phone: '2114 0025', tel: 'tel:21140025' }
-]
+// 內容優先取 CMS 已發佈的分行，未初始化時回退 app/data/branches.ts 的內建分行
+const { branches } = useCmsBranches()
 
 // ===== 搜尋：選擇地址 + 文字搜索 =====
 const ALL = '全部分行'
 const selectedBranch = ref(ALL)
 const keyword = ref('')
 
-const branchOptions = [ALL, ...branches.map(b => b.name)]
+const branchOptions = computed(() => [ALL, ...branches.value.map(b => b.name)])
 
 const filteredBranches = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
-  return branches.filter((b) => {
+  return branches.value.filter((b) => {
     if (selectedBranch.value !== ALL && b.name !== selectedBranch.value) return false
     if (!kw) return true
     return [b.name, b.address, b.phone, b.code].some(text => text.toLowerCase().includes(kw))

@@ -12,7 +12,13 @@
 </template>
 
 <script setup lang="ts">
-const whatsappHref = 'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
+const { global } = useCmsChrome()
+
+// WhatsApp 連結改讀 CMS global 聯絡方式；為空時回退內建
+const FALLBACK_HREF = 'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
+const whatsappHref = computed(
+  () => global.value?.contacts.find(c => c.type === 'whatsapp')?.href || FALLBACK_HREF
+)
 </script>
 
 <style scoped>

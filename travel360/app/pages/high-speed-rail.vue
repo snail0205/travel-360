@@ -131,13 +131,16 @@
     </section>
 
     <!-- 常見問題（複用專案共用元件 FaqSection） -->
-    <FaqSection class="rail-faq" title="常見問題" :groups="railFaqGroups" />
+    <FaqSection class="rail-faq" title="常見問題" :groups="railFaqList" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { railPromos, railTours } from '~/data/tours'
 import { railFaqGroups } from '~/data/faqs'
+
+// 內容優先取 CMS 已發佈的 FAQ 分組（scope=rail），未初始化時回退內建問答
+const { groups: railFaqList } = useCmsFaq('rail', railFaqGroups)
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 

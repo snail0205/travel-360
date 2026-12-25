@@ -1,0 +1,1 @@
+ALTER TABLE `tours` ADD `source` varchar(16) DEFAULT 'sync' NOT NULL;

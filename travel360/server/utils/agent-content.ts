@@ -11,6 +11,8 @@ import {
 } from '~/data/tours'
 import type { CatalogCategory, Guide, TourDetail } from '~/data/tours'
 import { faqGroups } from '~/data/faqs'
+import { destinations, destinationCategoryNames, getDestinationBySlug, getDestinationTours } from '~/data/destinations'
+import type { Destination } from '~/data/destinations'
 import {
   AGENT_SKILL_NAME,
   AGENT_SKILL_PATH,
@@ -81,6 +83,15 @@ export function getSitemapEntries(siteUrl: string): SitemapEntry[] {
     entries.push({
       loc: `${siteUrl}/guide/${guide.id}`,
       lastmod: guide.publishedAt,
+      changefreq: 'monthly',
+      priority: '0.7'
+    })
+  }
+
+  entries.push({ loc: `${siteUrl}/destination`, changefreq: 'weekly', priority: '0.8' })
+  for (const destination of destinations) {
+    entries.push({
+      loc: `${siteUrl}/destination/${destination.slug}`,
       changefreq: 'monthly',
       priority: '0.7'
     })
@@ -274,6 +285,7 @@ export function buildLlmsTxt(siteUrl: string): string {
   lines.push('')
   lines.push(`- [首頁](${siteUrl}/)：品牌簡介、產品分類、精選旅行團、旅遊攻略與常見問題。`)
   lines.push(`- [旅行團列表](${siteUrl}/category)：可依目的地、分類與價格篩選 24 條示範產品。`)
+  lines.push(`- [目的地專題](${siteUrl}/destination)：按目的地整理行程、玩法、最佳季節與長尾關鍵詞。`)
   lines.push(`- [常見問題](${siteUrl}/faq)：報名預訂、行程變動與退款、證件保險、客製化服務共 4 類問題。`)
   lines.push(`- [關於我們](${siteUrl}/about-us)：公司簡介、產品與服務、服務承諾及全港分行網絡。`)
   lines.push(`- [分行地址](${siteUrl}/branches)：全港 12 間分行地址及聯絡電話。`)
@@ -285,6 +297,13 @@ export function buildLlmsTxt(siteUrl: string): string {
   lines.push('')
   for (const category of categories) {
     lines.push(`- [${category.name}](${siteUrl}/category?cat=${category.id})：${category.desc}。`)
+  }
+  lines.push('')
+
+  lines.push('## 目的地專題')
+  lines.push('')
+  for (const destination of destinations) {
+    lines.push(`- [${destination.name}旅行團](${siteUrl}/destination/${destination.slug})：${destination.tagline}`)
   }
   lines.push('')
 
@@ -320,6 +339,15 @@ export function buildLlmsFullTxt(siteUrl: string): string {
     const tour = getTourById(id)
     if (!tour) continue
     lines.push(tourMarkdown(tour, siteUrl))
+    lines.push('')
+    lines.push('---')
+    lines.push('')
+  }
+
+  lines.push('# 目的地專題')
+  lines.push('')
+  for (const destination of destinations) {
+    lines.push(destinationMarkdown(destination, siteUrl))
     lines.push('')
     lines.push('---')
     lines.push('')
@@ -375,10 +403,10 @@ export function buildAgentsMd(siteUrl: string): string {
   lines.push('')
   lines.push('## Markdown 鏡像（內容協商）')
   lines.push('')
-  lines.push('首頁、分類、FAQ、產品詳情與攻略頁皆提供純淨 Markdown 鏡像，不帶版面雜訊：')
+  lines.push('首頁、分類、FAQ、產品詳情、攻略與目的地專題頁皆提供純淨 Markdown 鏡像，不帶版面雜訊：')
   lines.push('')
   lines.push(`- 於任一頁面請求加入 \`Accept: text/markdown\`，即回傳對應 Markdown。`)
-  lines.push(`- 或直接存取鏡像路徑：\`/index.md\`、\`/category/index.md\`、\`/faq/index.md\`、\`/tour/<團號>/index.md\`、\`/guide/<攻略id>/index.md\`。`)
+  lines.push(`- 或直接存取鏡像路徑：\`/index.md\`、\`/category/index.md\`、\`/faq/index.md\`、\`/tour/<團號>/index.md\`、\`/guide/<攻略id>/index.md\`、\`/destination/index.md\`、\`/destination/<目的地slug>/index.md\`。`)
   lines.push('- 回應標頭含 `Vary: Accept` 與 `X-Markdown-Tokens`（估算 token 數）。')
   lines.push('')
   lines.push('## 資料範圍')
@@ -587,14 +615,129 @@ function faqMarkdown(siteUrl: string): string {
   return lines.join('\n')
 }
 
+/* ============================ 目的地專題 Markdown ============================ */
+
+function destinationMarkdown(destination: Destination, siteUrl: string): string {
+  const lines: string[] = []
+  const pageUrl = `${siteUrl}/destination/${destination.slug}`
+
+  lines.push(`# ${destination.name}旅行團（${destination.nameEn}）`)
+  lines.push('')
+  lines.push(`> ${destination.summary}`)
+  lines.push('')
+  lines.push(`- 分類：${destinationCategoryNames[destination.category]}`)
+  for (const fact of destination.facts) lines.push(`- ${fact.label}：${fact.value}`)
+  lines.push(`- 專題連結：${pageUrl}`)
+  lines.push(
+    `- WhatsApp 報名：https://api.whatsapp.com/send/?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(`你好，我想查詢${destination.name}旅行團`)}`
+  )
+  lines.push('')
+
+  if (destination.intro.length) {
+    lines.push(`## ${destination.name}旅遊簡介`)
+    lines.push('')
+    for (const paragraph of destination.intro) {
+      lines.push(paragraph)
+      lines.push('')
+    }
+  }
+
+  if (destination.highlights.length) {
+    lines.push(`## ${destination.name}必去亮點`)
+    lines.push('')
+    for (const highlight of destination.highlights) {
+      lines.push(`### ${highlight.title}`)
+      lines.push('')
+      lines.push(highlight.desc)
+      lines.push('')
+    }
+  }
+
+  const tours = getDestinationTours(destination)
+  if (tours.length) {
+    lines.push(`## ${destination.name}精選行程`)
+    lines.push('')
+    for (const tour of tours) {
+      lines.push(
+        `- [${tour.title}](${siteUrl}/tour/${tour.id})：${tour.days} 天 · HK$${tour.price} 起 · ${tour.departureSchedule}`
+      )
+    }
+    lines.push('')
+  }
+
+  lines.push('## 出發前資訊')
+  lines.push('')
+  lines.push('### 最佳旅遊季節')
+  lines.push('')
+  lines.push(destination.bestTime)
+  lines.push('')
+  lines.push('### 交通方式')
+  lines.push('')
+  for (const item of destination.transport) lines.push(`- ${item}`)
+  lines.push('')
+
+  if (destination.faqs.length) {
+    lines.push(`## ${destination.name}旅行團常見問題`)
+    lines.push('')
+    for (const faq of destination.faqs) {
+      lines.push(`### ${faq.q}`)
+      lines.push('')
+      lines.push(faq.a)
+      lines.push('')
+    }
+  }
+
+  if (destination.keywords.length) {
+    lines.push(`## ${destination.name}旅遊關鍵詞`)
+    lines.push('')
+    lines.push(destination.keywords.join('、'))
+    lines.push('')
+  }
+
+  return lines.join('\n')
+}
+
+function destinationIndexMarkdown(siteUrl: string): string {
+  const lines: string[] = []
+  lines.push('# 旅遊目的地專題')
+  lines.push('')
+  lines.push('> 旅遊360 目的地專題：按目的地整理中國長線、廣東短線、亞洲系列與精選長線旅行團，涵蓋玩法特色、最佳季節、交通方式與可即時報名的行程。')
+  lines.push('')
+  lines.push(`- 專題入口：${siteUrl}/destination`)
+  lines.push('')
+
+  for (const filter of DESTINATION_FILTER_ORDER) {
+    const list = destinations.filter(destination => destination.category === filter.value)
+    if (!list.length) continue
+    lines.push(`## ${filter.label}`)
+    lines.push('')
+    for (const destination of list) {
+      lines.push(`- [${destination.name}旅行團](${siteUrl}/destination/${destination.slug})：${destination.tagline}`)
+    }
+    lines.push('')
+  }
+
+  return lines.join('\n')
+}
+
+/** 目的地分類排序（與頁面篩選一致，僅取實際分類） */
+const DESTINATION_FILTER_ORDER: { value: Destination['category']; label: string }[] = [
+  { value: 'guangdong', label: '廣東短線' },
+  { value: 'china-long', label: '中國長線' },
+  { value: 'asia', label: '亞洲系列' },
+  { value: 'long-haul', label: '精選長線' }
+]
+
 /**
  * 依鏡像路徑產生純淨 Markdown；非鏡像路徑（或查無資料）回傳 null。
- * 支援：/index.md、/category/index.md、/faq/index.md、/tour/<id>/index.md、/guide/<id>/index.md
+ * 支援：/index.md、/category/index.md、/faq/index.md、/tour/<id>/index.md、
+ *       /guide/<id>/index.md、/destination/index.md、/destination/<slug>/index.md
  */
 export function renderMarkdownMirror(siteUrl: string, rawPath: string, cat?: string): string | null {
   if (rawPath === '/index.md') return homeMarkdown(siteUrl)
   if (rawPath === '/category/index.md') return categoryMarkdown(siteUrl, cat)
   if (rawPath === '/faq/index.md') return faqMarkdown(siteUrl)
+  if (rawPath === '/destination/index.md') return destinationIndexMarkdown(siteUrl)
 
   const tourMatch = rawPath.match(/^\/tour\/([^/]+)\/index\.md$/)
   if (tourMatch) {
@@ -608,6 +751,12 @@ export function renderMarkdownMirror(siteUrl: string, rawPath: string, cat?: str
     return guide ? guideMarkdown(guide) : null
   }
 
+  const destinationMatch = rawPath.match(/^\/destination\/([^/]+)\/index\.md$/)
+  if (destinationMatch) {
+    const destination = getDestinationBySlug(decodeURIComponent(destinationMatch[1]!))
+    return destination ? destinationMarkdown(destination, siteUrl) : null
+  }
+
   return null
 }
 
@@ -617,8 +766,10 @@ export function mirrorPathFromPagePath(rawPath: string): string | null {
   if (path === '/') return '/index.md'
   if (path === '/category') return '/category/index.md'
   if (path === '/faq') return '/faq/index.md'
+  if (path === '/destination') return '/destination/index.md'
   if (/^\/tour\/[^/]+$/.test(path)) return `${path}/index.md`
   if (/^\/guide\/[^/]+$/.test(path)) return `${path}/index.md`
+  if (/^\/destination\/[^/]+$/.test(path)) return `${path}/index.md`
   return null
 }
 

@@ -16,34 +16,23 @@
             fetchpriority="high"
           />
 
-          <h1 class="about-hero__title">關於旅遊360</h1>
-          <p class="about-hero__lead">
-            由香港出發，深耕本地、連繫全國。作為持牌旅行代理商，
-            我們為個人及團體客戶安排每一段安心、值得回味的旅程。
-          </p>
+          <h1 class="about-hero__title">{{ doc.hero.title }}</h1>
+          <p class="about-hero__lead">{{ doc.hero.lead }}</p>
 
           <ul class="about-hero__facts">
-            <li>
-              <strong>2020</strong>
-              <span>香港註冊成立</span>
-            </li>
-            <li>
-              <strong>354516</strong>
-              <span>旅行代理商牌照</span>
-            </li>
-            <li>
-              <strong>12</strong>
-              <span>全港分行網絡</span>
+            <li v-for="fact in doc.hero.facts" :key="fact.label">
+              <strong>{{ fact.value }}</strong>
+              <span>{{ fact.label }}</span>
             </li>
           </ul>
 
           <div class="about-hero__actions">
-            <NuxtLink to="/category" class="btn btn-primary">
-              探索旅行團
+            <NuxtLink :to="doc.hero.primary.to" class="btn btn-primary">
+              {{ doc.hero.primary.label }}
               <UIcon name="i-lucide-arrow-right" />
             </NuxtLink>
-            <NuxtLink to="/branches" class="about-hero__link">
-              查看分行地址
+            <NuxtLink :to="doc.hero.secondary.to" class="about-hero__link">
+              {{ doc.hero.secondary.label }}
               <UIcon name="i-lucide-chevron-right" />
             </NuxtLink>
           </div>
@@ -52,8 +41,8 @@
         <figure class="about-hero__media">
           <NuxtImg
             class="about-hero__img"
-            src="/images/beijing.webp"
-            alt="旅遊360 中國長線 · 萬里長城"
+            :src="doc.hero.image"
+            :alt="doc.hero.imageAlt"
             format="webp"
             width="3840"
             height="2484"
@@ -63,7 +52,7 @@
           />
           <figcaption class="about-hero__caption">
             <span aria-hidden="true">—</span>
-            中國長線 · 萬里長城
+            {{ doc.hero.caption }}
           </figcaption>
         </figure>
       </div>
@@ -76,22 +65,11 @@
 
         <div class="intro">
           <div class="intro__text">
-            <h2 class="about-h2">公司介紹</h2>
-            <p>
-              旅遊360 是一家專業從事旅遊綜合服務的企業，於 2020 年 8 月在香港註冊成立，
-              持有香港特別行政區頒發的合法旅行社牌照。公司總部設於香港，
-              依托粵港澳大灣區的區位優勢，已在上海及全國多個重點城市設立分支機構，
-              形成輻射內地與港澳的服務網絡。
-            </p>
-            <p>
-              自成立以來，旅遊360 始終堅持以客戶為中心，秉承「讓旅遊回歸快樂的本質」的服務使命，
-              為來自不同地區的個人及團體客戶提供一站式旅遊解決方案。作為華欽科技（納斯達克：CLPS）
-              持股 35% 的參股公司，我們在數字化運營、智能管理及客戶數據分析等方面獲得強而有力的技術支持，
-              持續提升服務效率與客戶體驗。
-            </p>
+            <h2 class="about-h2">{{ doc.intro.heading }}</h2>
+            <p v-for="(text, i) in doc.intro.paragraphs" :key="`p-${i}`">{{ text }}</p>
 
             <ul class="intro__points">
-              <li v-for="point in highlights" :key="point">
+              <li v-for="point in doc.intro.points" :key="point">
                 <UIcon name="i-lucide-badge-check" class="intro__point-icon" />
                 <span>{{ point }}</span>
               </li>
@@ -101,15 +79,15 @@
           <figure class="intro__media">
             <NuxtImg
               class="intro__image"
-              src="/images/travel360-group-photo.webp"
-              alt="旅遊360 旅行團與團友出發合照"
+              :src="doc.intro.image"
+              :alt="doc.intro.imageAlt"
               width="1536"
               height="2048"
               sizes="(max-width: 1024px) 100vw, 420px"
               format="webp"
               loading="lazy"
             />
-            <figcaption class="intro__caption">旅遊360 旅行團實況 · 與團友同行的足跡</figcaption>
+            <figcaption class="intro__caption">{{ doc.intro.caption }}</figcaption>
           </figure>
         </div>
       </div>
@@ -120,11 +98,11 @@
     <!-- 發展里程碑 -->
     <section class="section">
       <div class="container">
-        <h2 class="about-h2 about-h2--center">發展里程碑</h2>
-        <p class="about-lead">由香港出發，連繫全國，一步步擴展服務版圖。</p>
+        <h2 class="about-h2 about-h2--center">{{ doc.milestones.heading }}</h2>
+        <p class="about-lead">{{ doc.milestones.lead }}</p>
 
         <ol class="timeline">
-          <li v-for="(item, idx) in milestones" :key="item.title" class="timeline__item">
+          <li v-for="(item, idx) in doc.milestones.items" :key="item.title" class="timeline__item">
             <span class="timeline__dot">{{ String(idx + 1).padStart(2, '0') }}</span>
             <div class="timeline__body">
               <span class="timeline__tag">{{ item.tag }}</span>
@@ -141,31 +119,15 @@
       <div class="container">
         <div class="journey">
           <h2 class="journey__title">
-            回顧及展望
-            <span class="journey__en" aria-hidden="true">OUR JOURNEY FORWARD</span>
+            {{ doc.journey.title }}
+            <span class="journey__en" aria-hidden="true">{{ doc.journey.titleEn }}</span>
           </h2>
 
           <div class="journey__body">
+            <p v-for="(text, i) in doc.journey.paragraphs" :key="`j-${i}`">{{ text }}</p>
             <p>
-              自 2020 年 8 月在香港註冊成立以來，旅遊360 由本地短線團起步，一步步把服務版圖由香港延伸至中國內地，
-              並在上海及全國多個重點城市設立分支機構，形成輻射內地與港澳的服務網絡。一路走來，我們陪伴不同家庭與
-              團體走過一段段旅程，每一張滿意的笑臉，都是我們繼續向前的動力。
-            </p>
-            <p>
-              成為華欽科技我們在數字化運營、智能管理及客戶數據分析方面
-              獲得強而有力的支持，將科技融入預訂、行程管理與客戶服務的每一個環節，持續提升服務效率與客戶體驗。
-            </p>
-            <p>
-              展望未來，我們將繼續深耕香港市場，同時拓展內地與港澳的旅遊版圖，深化特色主題線路、私人包團，
-              以及企業會獎與研學等項目，並不斷優化官方網站與會員服務，為客戶帶來更便捷、更貼心的旅遊體驗。
-            </p>
-            <p>
-              旅遊360 將一如既往，秉持「讓旅遊回歸快樂的本質」的服務使命，用心做好旅程中的每個細節，
-              與您一同探索世界，創造更多值得回味的旅程。
-            </p>
-            <p>
-              我們誠邀各界有意推廣合作的公司或機構，與我們的推廣部洽談合作，攜手共創精彩旅程。<br>
-              電郵：<a class="journey__mail" href="mailto:info@t360.com.hk">info@t360.com.hk</a>
+              {{ doc.journey.contactNote }}<br>
+              電郵：<a class="journey__mail" :href="`mailto:${doc.journey.email}`">{{ doc.journey.email }}</a>
             </p>
           </div>
         </div>
@@ -177,20 +139,17 @@
       <div class="container">
         <div class="cta">
           <div class="cta__text">
-            <h2 class="about-h2">全港分行網絡</h2>
-            <p>
-              旅遊360 於旺角、銅鑼灣、荃灣、屯門、大埔、觀塘、柴灣、天水圍、元朗、上水及石門等地
-              設有 12 間分行，歡迎親臨門市或致電查詢報名。
-            </p>
+            <h2 class="about-h2">{{ doc.cta.heading }}</h2>
+            <p>{{ doc.cta.text }}</p>
 
             <div class="cta__actions">
-              <NuxtLink to="/branches" class="btn btn-primary">
+              <NuxtLink :to="doc.cta.primary.to" class="btn btn-primary">
                 <UIcon name="i-lucide-map-pin" />
-                查看分行地址
+                {{ doc.cta.primary.label }}
               </NuxtLink>
-              <a href="tel:21277577" class="btn btn-outline" data-track-placement="about-hotline">
+              <a :href="`tel:${doc.cta.hotlineTel}`" class="btn btn-outline" data-track-placement="about-hotline">
                 <UIcon name="i-lucide-phone" />
-                報名熱線 2127 7577
+                {{ doc.cta.hotlineLabel }}
               </a>
             </div>
           </div>
@@ -204,8 +163,8 @@
           >
             <NuxtImg src="/images/whatsapp-link.webp" alt="WhatsApp 報名" width="48" height="48" sizes="40px" loading="lazy" />
             <span class="cta__whatsapp-text">
-              WhatsApp 報名查詢
-              <strong>85267374688</strong>
+              {{ doc.cta.whatsappLabel }}
+              <strong>{{ doc.cta.whatsappNumber }}</strong>
             </span>
           </a>
         </div>
@@ -215,33 +174,30 @@
 </template>
 
 <script setup lang="ts">
+import type { AboutPageDoc } from '~~/shared/cms/pages'
+import { aboutPage } from '~/data/pages'
+
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
-// WhatsApp 報名連結：沿用頁尾既有參數
-const whatsappHref =
-  'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
+// 內容優先取 CMS 已發佈文檔，未初始化時回退 app/data/pages.ts 的內建文案
+const { page } = useCmsPage('about-us')
+const doc = computed<AboutPageDoc>(() => (page.value?.template === 'about' ? page.value : aboutPage))
+
+// WhatsApp 報名連結：號碼與招呼語可在後台維護
+const whatsappHref = computed(() => {
+  const digits = doc.value.cta.whatsappNumber.replace(/\D/g, '')
+  if (!digits) return ''
+  const greeting = doc.value.cta.whatsappGreeting
+  return greeting ? `https://wa.me/${digits}?text=${encodeURIComponent(greeting)}` : `https://wa.me/${digits}`
+})
 
 const breadcrumbItems = [
   { label: '首頁', to: '/' },
   { label: '關於我們', to: '/about-us' }
 ]
 
-// 內容取自母公司（華欽科技 CLPS）對旅遊360 的官方介紹
-const highlights = [
-  '於 2020 年 8 月在香港註冊成立，持有香港合法旅行社牌照',
-  '總部設於香港，依托粵港澳大灣區的區位優勢',
-  '已在上海及全國多個重點城市設立分支機構',
-]
-
-const milestones = [
-  { tag: '2020年8月', title: '植根香港', desc: '於香港註冊成立並取得旅行社牌照，公司總部設於香港。' },
-  { tag: '資本賦能', title: '股東入股', desc: '成為華欽科技（納斯達克：CLPS）持股 35% 的參股公司，獲數字化運營與技術支持。' },
-  { tag: '全國佈局', title: '網絡拓展', desc: '於上海及全國多個重點城市設立分支機構，形成輻射內地與港澳的服務網絡。' },
-  { tag: '深耕本地', title: '全港分行', desc: '於全港設有 12 間分行，遍佈港九新界，服務個人及團體客戶。' }
-]
-
 useHead({
-  title: '關於我們 | 旅遊360',
+  title: () => doc.value.seo.title || '關於我們 | 旅遊360',
   // 結構化資料：麵包屑 + 旅行社品牌實體（與首頁共用同一 @id）
   script: [
     {
@@ -258,7 +214,7 @@ useHead({
 })
 
 useSeoMeta({
-  description: '旅遊360 是一家專業從事旅遊綜合服務的企業，於 2020 年 8 月在香港註冊成立，持有香港合法旅行社牌照，為華欽科技（納斯達克：CLPS）持股 35% 的參股公司，提供出境遊、入境遊、港澳居民內地遊、會獎研學及交通票務等一站式服務。'
+  description: () => doc.value.seo.description
 })
 </script>
 

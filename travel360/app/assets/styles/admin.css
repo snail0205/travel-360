@@ -1,0 +1,782 @@
+/*
+ * 后台共用样式（.cms-* 命名空间，只在 /admin 下使用）。
+ * 注意：前台把 html 根字号设为 22px，后台全部用 px 定尺寸，避免被放大。
+ */
+
+.cms-page {
+  font-size: 14px;
+  color: #1f2937;
+}
+
+.cms-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.cms-page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.cms-page-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.cms-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.cms-card + .cms-card {
+  margin-top: 16px;
+}
+
+.cms-card-title {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.cms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.cms-btn:hover:not(:disabled) {
+  border-color: #9ca3af;
+  background: #f9fafb;
+}
+
+.cms-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cms-btn--primary {
+  color: #fff;
+  background: #111827;
+  border-color: #111827;
+}
+
+.cms-btn--primary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.cms-btn--danger {
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.cms-btn--danger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.cms-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.cms-field {
+  margin-bottom: 14px;
+}
+
+.cms-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #374151;
+}
+
+.cms-input,
+.cms-select,
+.cms-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+  color: #111827;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  font-family: inherit;
+}
+
+.cms-input,
+.cms-select {
+  height: 36px;
+  padding: 0 10px;
+}
+
+.cms-textarea {
+  min-height: 92px;
+  padding: 8px 10px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.cms-input:focus,
+.cms-select:focus,
+.cms-textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.cms-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cms-col {
+  flex: 1;
+  min-width: 180px;
+}
+
+.cms-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.cms-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #374151;
+  cursor: pointer;
+}
+
+.cms-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cms-badge--draft {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.cms-badge--published {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.cms-badge--muted {
+  color: #4b5563;
+  background: #f3f4f6;
+}
+
+.cms-errors {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+.cms-errors ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.cms-alert {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+
+.cms-alert--ok {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.cms-alert--info {
+  color: #1e40af;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.cms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cms-table th,
+.cms-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+}
+
+.cms-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.cms-empty {
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------------
+ * 後台外殼：左側分組導航 + 頂欄（麵包屑 / 快速搜尋 / 帳號）+ 內容區
+ * ------------------------------------------------------------------------- */
+
+.cms-shell {
+  display: flex;
+  min-height: 100vh;
+  font-size: 14px;
+  background: #f6f7f9;
+  color: #1f2937;
+}
+
+.cms-sidebar {
+  width: 232px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-right: 1px solid #eceef1;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.cms-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 20px;
+}
+
+.cms-brand-logo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.cms-brand-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #111827;
+}
+
+.cms-brand-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.cms-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 12px 20px;
+}
+
+.cms-nav-group + .cms-nav-group {
+  margin-top: 18px;
+}
+
+.cms-nav-group-title {
+  padding: 0 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #9ca3af;
+}
+
+.cms-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  font-size: 13.5px;
+  color: #3f4652;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.cms-nav-link:hover {
+  color: #111827;
+  background: #f4f5f7;
+}
+
+.cms-nav-link.is-active {
+  color: #12874a;
+  font-weight: 600;
+  background: #ecfdf3;
+}
+
+.cms-nav-icon {
+  flex: none;
+  font-size: 16px;
+}
+
+.cms-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cms-topbar {
+  height: 60px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 26px;
+  background: #fff;
+  border-bottom: 1px solid #eceef1;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.cms-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #9ca3af;
+}
+
+.cms-crumb-current {
+  color: #111827;
+  font-weight: 600;
+}
+
+.cms-topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.cms-content {
+  flex: 1;
+  padding: 24px 26px 40px;
+}
+
+/* 頂欄快速搜尋 */
+.cms-search {
+  position: relative;
+  width: 264px;
+}
+
+.cms-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 15px;
+  color: #9ca3af;
+}
+
+.cms-search-input {
+  width: 100%;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 52px 0 32px;
+  font-size: 13px;
+  font-family: inherit;
+  color: #111827;
+  background: #f8f9fb;
+  border: 1px solid #e8eaee;
+  border-radius: 8px;
+  outline: none;
+}
+
+.cms-search-input:focus {
+  background: #fff;
+  border-color: #86efac;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12);
+}
+
+.cms-search-kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 5px;
+  font-size: 11px;
+  color: #9ca3af;
+  background: #fff;
+  border: 1px solid #e8eaee;
+  border-radius: 4px;
+}
+
+.cms-search-panel {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e8eaee;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.12);
+}
+
+.cms-search-item {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cms-search-item:hover {
+  background: #f4f5f7;
+}
+
+.cms-search-item.is-disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.cms-search-title {
+  font-size: 13px;
+  color: #111827;
+}
+
+.cms-search-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #9ca3af;
+}
+
+.cms-search-empty {
+  padding: 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #9ca3af;
+}
+
+/* 帳號資訊 */
+.cms-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cms-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #34d399, #0f9d58);
+}
+
+.cms-user-name {
+  display: block;
+  font-size: 13px;
+  line-height: 1.25;
+  color: #374151;
+}
+
+.cms-user-role {
+  display: block;
+  font-size: 11.5px;
+  color: #9ca3af;
+}
+
+/* ---------------------------------------------------------------------------
+ * 工作台
+ * ------------------------------------------------------------------------- */
+
+.cms-wb-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.cms-wb-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.cms-wb-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.cms-wb-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.cms-btn--green {
+  color: #fff;
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.cms-btn--green:hover:not(:disabled) {
+  background: #15803d;
+  border-color: #15803d;
+}
+
+.cms-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cms-card-head .cms-card-title {
+  margin: 0;
+}
+
+.cms-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #f2f3f5;
+}
+
+.cms-task:first-child {
+  border-top: none;
+}
+
+.cms-task-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: #16a34a;
+  border-radius: 9px;
+  background: #ecfdf3;
+}
+
+.cms-task-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cms-task-title {
+  font-size: 13.5px;
+  color: #111827;
+}
+
+.cms-task-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.cms-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.cms-grid-2 .cms-card + .cms-card {
+  margin-top: 0;
+}
+
+.cms-table--rows td {
+  vertical-align: middle;
+}
+
+.cms-cell-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cms-thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f3f4f6;
+}
+
+.cms-thumb--empty {
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: #9ca3af;
+}
+
+.cms-cell-title {
+  display: block;
+  font-size: 13px;
+  color: #111827;
+}
+
+.cms-cell-path {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #9ca3af;
+  word-break: break-all;
+}
+
+.cms-link {
+  font-size: 13px;
+  color: #16a34a;
+  text-decoration: none;
+}
+
+.cms-link:hover {
+  text-decoration: underline;
+}
+
+.cms-link--muted {
+  color: #9ca3af;
+}
+
+.cms-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cms-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 10px;
+  font-size: 13px;
+  color: #374151;
+  text-align: center;
+  text-decoration: none;
+  background: #fff;
+  border: 1px solid #eceef1;
+  border-radius: 10px;
+}
+
+.cms-tile:hover {
+  color: #12874a;
+  background: #f7fdfa;
+  border-color: #bbf7d0;
+}
+
+.cms-tile-icon {
+  font-size: 20px;
+  color: #16a34a;
+}
+
+.cms-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.cms-pager-info {
+  margin-right: auto;
+  font-size: 12.5px;
+  color: #9ca3af;
+}
+
+.cms-pager-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cms-pager-btn:hover:not(:disabled):not(.is-active) {
+  border-color: #9ca3af;
+}
+
+.cms-pager-btn.is-active {
+  color: #fff;
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.cms-pager-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cms-pager-gap {
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: #9ca3af;
+}
+
+@media (max-width: 1100px) {
+  .cms-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

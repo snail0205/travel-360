@@ -1,0 +1,410 @@
+<script setup lang="ts">
+/**
+ * 頁腳編輯器（模組 key='footer'）。
+ * - 兩級結構：分組（groups）→ 連結（links），行內可上移/下移/刪除
+ * - 連結統一為 `{ type, target }` 物件（與導航菜單一致）
+ * - 保存只寫草稿，發佈整份生效，撤回則前台不再套用（沿用模組統一流程）
+ */
+interface LinkRef {
+  type: string
+  target: string
+}
+interface FooterLink {
+  id: string
+  label: string
+  enabled: boolean
+  link: LinkRef
+}
+interface FooterGroup {
+  id: string
+  title: string
+  enabled: boolean
+  links: FooterLink[]
+}
+interface FooterDoc {
+  groups: FooterGroup[]
+}
+
+interface ModuleRow {
+  key: string
+  draft: unknown
+  published: unknown
+  version: number
+  publishedAt: string | null
+  updatedAt: string
+}
+
+interface FieldIssue {
+  level: string
+  field: string
+  message: string
+}
+
+const LINK_TYPES = [
+  { value: 'custom', label: '自訂路徑', hint: '如 /high-speed-rail' },
+  { value: 'page', label: '頁面', hint: '頁面 code，如 about-us' },
+  { value: 'category', label: '分類', hint: '分類 key，如 long-haul' },
+  { value: 'destination', label: '目的地', hint: '目的地 slug' },
+  { value: 'guide', label: '攻略', hint: '攻略 slug' },
+  { value: 'tour', label: '旅行團', hint: '團號，如 CR-GLG04' },
+  { value: 'anchor', label: '頁內錨點', hint: '如 #tours' },
+  { value: 'external', label: '外部連結', hint: 'https://…' }
+]
+
+function newLink(type = 'custom', target = ''): LinkRef {
+  return { type, target }
+}
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+}
+function emptyDoc(): FooterDoc {
+  return { groups: [] }
+}
+
+/** 用預設結構補齊草稿，避免舊資料缺欄位導致模板報錯 */
+function normalize(raw: unknown): FooterDoc {
+  const doc = (raw ?? {}) as Partial<FooterDoc>
+  const groups = Array.isArray(doc.groups) ? doc.groups : []
+  return {
+    groups: groups.map((group, i) => ({
+      id: group?.id || newId('fgroup'),
+      title: group?.title || '',
+      enabled: group?.enabled !== false,
+      links: Array.isArray(group?.links)
+        ? group.links.map(link => ({
+            id: link?.id || newId('flink'),
+            label: link?.label || '',
+            enabled: link?.enabled !== false,
+            link: { type: link?.link?.type || 'custom', target: link?.link?.target || '' }
+          }))
+        : []
+    }))
+  }
+}
+
+function hintFor(type: string): string {
+  return LINK_TYPES.find(t => t.value === type)?.hint || ''
+}
+
+const form = ref<FooterDoc>(emptyDoc())
+const version = ref(0)
+const publishedAt = ref<string | null>(null)
+const updatedAt = ref<string | null>(null)
+const snapshot = ref(JSON.stringify(emptyDoc()))
+const loading = ref(true)
+const busy = ref(false)
+const errorMessage = ref('')
+const fieldIssues = ref<FieldIssue[]>([])
+const successMessage = ref('')
+
+const dirty = computed(() => JSON.stringify(form.value) !== snapshot.value)
+const isPublished = computed(() => !!publishedAt.value)
+
+function apiError(err: unknown, fallback: string): string {
+  const data = (err as { data?: { error?: { message?: string }; message?: string } })?.data
+  return data?.error?.message || data?.message || fallback
+}
+function extractIssues(err: unknown): FieldIssue[] {
+  const data = (err as { data?: { error?: { fields?: FieldIssue[] } } })?.data
+  return Array.isArray(data?.error?.fields) ? data!.error!.fields! : []
+}
+function clearNotices() {
+  errorMessage.value = ''
+  fieldIssues.value = []
+  successMessage.value = ''
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await $fetch<{ data: ModuleRow | null }>('/api/admin/modules/footer')
+    const row = res.data
+    if (row) {
+      const normalized = normalize(row.draft)
+      form.value = normalized
+      version.value = row.version
+      publishedAt.value = row.publishedAt
+      updatedAt.value = row.updatedAt
+      snapshot.value = JSON.stringify(normalized)
+    } else {
+      const base = emptyDoc()
+      form.value = base
+      version.value = 0
+      publishedAt.value = null
+      snapshot.value = JSON.stringify(base)
+    }
+  } catch (err) {
+    errorMessage.value = apiError(err, '載入頁腳失敗')
+  } finally {
+    loading.value = false
+  }
+}
+
+function addGroup() {
+  form.value.groups.push({ id: newId('fgroup'), title: '', enabled: true, links: [] })
+}
+function addLink(group: FooterGroup) {
+  group.links.push({ id: newId('flink'), label: '', enabled: true, link: newLink() })
+}
+function move<T>(list: T[], index: number, dir: -1 | 1) {
+  const target = index + dir
+  if (target < 0 || target >= list.length) return
+  const [row] = list.splice(index, 1)
+  list.splice(target, 0, row!)
+}
+function removeGroup(index: number) {
+  form.value.groups.splice(index, 1)
+}
+
+async function saveDraft(showMessage = true): Promise<boolean> {
+  busy.value = true
+  clearNotices()
+  try {
+    const res = await $fetch<{ data: { version: number; updatedAt: string } }>('/api/admin/modules/footer', {
+      method: 'PATCH',
+      body: { version: version.value, draft: form.value }
+    })
+    version.value = res.data.version
+    updatedAt.value = res.data.updatedAt
+    snapshot.value = JSON.stringify(form.value)
+    if (showMessage) successMessage.value = `草稿已儲存（版本 ${version.value}）`
+    return true
+  } catch (err) {
+    errorMessage.value = apiError(err, '儲存草稿失敗')
+    fieldIssues.value = extractIssues(err)
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+
+async function publish() {
+  if (version.value === 0 || dirty.value) {
+    const saved = await saveDraft(false)
+    if (!saved) return
+  }
+  busy.value = true
+  clearNotices()
+  try {
+    const res = await $fetch<{
+      data: { unchanged: boolean; invalidatedTags: string[]; warnings: FieldIssue[] }
+    }>('/api/admin/modules/footer/publish', { method: 'POST' })
+    if (res.data.unchanged) {
+      successMessage.value = '草稿與已發佈內容一致，無需重複發佈'
+    } else {
+      successMessage.value = `已發佈（失效緩存標籤：${res.data.invalidatedTags.join('、')}）`
+      if (res.data.warnings?.length) fieldIssues.value = res.data.warnings
+    }
+    await load()
+  } catch (err) {
+    errorMessage.value = apiError(err, '發佈失敗')
+    fieldIssues.value = extractIssues(err)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function retract() {
+  if (!window.confirm('撤回後前台將不再套用這份頁腳，確定撤回？')) return
+  busy.value = true
+  clearNotices()
+  try {
+    await $fetch('/api/admin/modules/footer/retract', { method: 'POST' })
+    successMessage.value = '已撤回（前台不再套用已發佈版本）'
+    await load()
+  } catch (err) {
+    errorMessage.value = apiError(err, '撤回失敗')
+  } finally {
+    busy.value = false
+  }
+}
+
+function fmtTime(value: string | null): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleString('zh-HK', {
+    timeZone: 'Asia/Hong_Kong',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="module-editor">
+    <div class="bar">
+      <div class="status">
+        <span class="cms-badge" :class="isPublished ? 'cms-badge--published' : 'cms-badge--draft'">
+          {{ isPublished ? '已發佈' : '未發佈' }}
+        </span>
+        <span class="cms-badge cms-badge--muted">v{{ version }}</span>
+        <span v-if="dirty" class="dirty">有未儲存的修改</span>
+        <span class="meta">上次發佈：{{ fmtTime(publishedAt) }}　·　最近儲存：{{ fmtTime(updatedAt) }}</span>
+      </div>
+      <div class="ops">
+        <button class="cms-btn cms-btn--primary" :disabled="busy || !dirty" @click="saveDraft()">
+          {{ busy ? '處理中…' : '儲存草稿' }}
+        </button>
+        <button class="cms-btn" :disabled="busy || (isPublished && !dirty)" @click="publish">發佈</button>
+        <button class="cms-btn cms-btn--danger" :disabled="busy || !isPublished" @click="retract">撤回</button>
+      </div>
+    </div>
+
+    <div v-if="errorMessage" class="cms-errors">
+      {{ errorMessage }}
+      <ul v-if="fieldIssues.length">
+        <li v-for="(issue, i) in fieldIssues" :key="i">
+          <template v-if="issue.field">{{ issue.field }}：</template>{{ issue.message }}
+        </li>
+      </ul>
+    </div>
+    <div v-if="successMessage" class="cms-alert cms-alert--ok">{{ successMessage }}</div>
+    <div v-if="loading" class="cms-card cms-empty">載入中…</div>
+
+    <template v-else>
+      <div v-if="!form.groups.length" class="cms-card cms-empty">尚未新增任何頁腳分組</div>
+
+      <div v-for="(group, index) in form.groups" :key="group.id" class="node">
+        <div class="node-head">
+          <span class="cms-badge cms-badge--muted">{{ index + 1 }}</span>
+          <input v-model="group.title" class="cms-input node-label" type="text" maxlength="40" placeholder="分組標題（如 關於我們）" />
+          <label class="cms-checkbox">
+            <input v-model="group.enabled" type="checkbox" />
+            顯示
+          </label>
+          <div class="node-ops">
+            <button class="cms-btn cms-btn--sm" :disabled="index === 0" @click="move(form.groups, index, -1)">上移</button>
+            <button class="cms-btn cms-btn--sm" :disabled="index === form.groups.length - 1" @click="move(form.groups, index, 1)">下移</button>
+            <button class="cms-btn cms-btn--sm cms-btn--danger" @click="removeGroup(index)">刪除</button>
+          </div>
+        </div>
+
+        <div class="children">
+          <div v-for="(link, li) in group.links" :key="link.id" class="child-row">
+            <span class="sub-mark" />
+            <input v-model="link.label" class="cms-input node-label" type="text" maxlength="40" placeholder="連結文案" />
+            <select v-model="link.link.type" class="cms-select node-type">
+              <option v-for="t in LINK_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+            <input
+              v-model="link.link.target"
+              class="cms-input node-target"
+              type="text"
+              maxlength="255"
+              :placeholder="hintFor(link.link.type)"
+            />
+            <label class="cms-checkbox">
+              <input v-model="link.enabled" type="checkbox" />
+              顯示
+            </label>
+            <div class="node-ops">
+              <button class="cms-btn cms-btn--sm" :disabled="li === 0" @click="move(group.links, li, -1)">上移</button>
+              <button class="cms-btn cms-btn--sm" :disabled="li === group.links.length - 1" @click="move(group.links, li, 1)">下移</button>
+              <button class="cms-btn cms-btn--sm cms-btn--danger" @click="group.links.splice(li, 1)">刪除</button>
+            </div>
+          </div>
+          <button class="cms-btn cms-btn--sm" @click="addLink(group)">＋ 新增連結</button>
+        </div>
+      </div>
+
+      <button class="cms-btn" @click="addGroup">＋ 新增分組</button>
+      <div class="cms-hint">
+        分組標題與連結文案會直接顯示在前台頁腳；停用的分組或連結不會出現。
+        連結「類型」選 page / destination / guide / tour 時，目標填對應的 code 或 slug（不是路徑）。
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.dirty {
+  color: #b45309;
+  font-size: 12px;
+}
+
+.meta {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.ops {
+  display: flex;
+  gap: 8px;
+}
+
+.node {
+  border: 1px solid #eceef1;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+
+.node-head,
+.child-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.node-label {
+  width: 180px;
+}
+
+.node-type {
+  width: 130px;
+}
+
+.node-target {
+  flex: 1;
+  min-width: 200px;
+}
+
+.node-ops {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.children {
+  margin-top: 10px;
+  padding-left: 22px;
+  border-left: 2px dashed #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sub-mark {
+  width: 8px;
+  height: 1px;
+  background: #d1d5db;
+}
+
+.cms-hint {
+  margin-top: 12px;
+}
+</style>

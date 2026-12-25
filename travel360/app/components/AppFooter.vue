@@ -54,12 +54,12 @@
       <div class="footer-bottom">
         <div class="footer-bottom__legal">
           <p>旅行代理商牌照號碼：354516</p>
-          <p>© 2026 旅遊360 灃順集團 版權所有</p>
+          <p>{{ copyright }}</p>
         </div>
 
         <NuxtLink to="/" class="footer-bottom__logo" aria-label="旅遊360 首頁">
           <NuxtImg
-            src="/images/travel-360-logo.webp"
+            :src="logo"
             alt="旅遊360 Travel 360 · 灃順集團"
             width="150"
             height="82"
@@ -91,24 +91,50 @@ interface Contact {
   icon?: string
 }
 
+const { global, footer } = useCmsChrome()
+
+// 品牌資訊（CMS global；為空時回退內建）
+const brand = computed(() => (global.value?.brand ?? null) as { copyright?: string; logo?: string } | null)
+const copyright = computed(() => brand.value?.copyright || '© 2026 旅遊360 灃順集團 版權所有')
+const logo = computed(() => brand.value?.logo || '/images/travel-360-logo.webp')
+
 // WhatsApp 報名連結沿用側邊欄既有參數
 const whatsappHref =
   'https://api.whatsapp.com/send/?phone=85267374688&text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E8%A6%81%E8%AB%AE%E8%A9%A2&type=phone_number&app_absent=0'
 
-const contacts: Contact[] = [
+const fallbackContacts: Contact[] = [
   { label: 'WhatsApp 報名', value: '85267374688', href: whatsappHref, placement: 'footer-whatsapp', img: '/images/whatsapp-link.webp' },
   { label: '報名熱線', value: '2127 7577', href: 'tel:21277577', placement: 'footer-hotline', icon: 'i-lucide-phone' }
 ]
 
-const socials = [
+// 聯絡方式改讀 CMS global（WhatsApp → 圖示，其餘用圖標）
+const contacts = computed<Contact[]>(() => {
+  const list = global.value?.contacts ?? []
+  if (!list.length) return fallbackContacts
+  return list.map(c => ({
+    label: c.name || c.label,
+    value: c.label || c.number,
+    href: c.href || '#',
+    placement: `footer-${c.type}`,
+    img: c.icon ?? undefined,
+    icon: c.icon ? undefined : 'i-lucide-phone'
+  }))
+})
+
+const fallbackSocials = [
   { name: 'Facebook', href: 'https://www.facebook.com/trave360', icon: '/images/facebook-icon.webp' },
   { name: 'YouTube', href: 'https://www.youtube.com/@360Travel-e1q', icon: '/images/youtube-icon.webp' },
   { name: 'Instagram', href: 'https://www.instagram.com/fusongroup360', icon: '/images/instagram-icon.webp' },
   { name: 'WeChat', href: '#', icon: '/images/wechat-icon.webp' }
 ]
 
+const socials = computed(() => {
+  const list = global.value?.social ?? []
+  return list.length ? list.map(s => ({ name: s.name, href: s.url, icon: s.icon })) : fallbackSocials
+})
+
 // 導航分欄：沿用站內既有連結與分類
-const navGroups = [
+const fallbackNavGroups = [
   {
     title: '產品與服務',
     items: [
@@ -117,6 +143,7 @@ const navGroups = [
       { label: '廣東短線', to: '/category?cat=guangdong' },
       { label: '亞洲旅遊', to: '/category?cat=asia' },
       { label: '長線團', to: '/category?cat=long-haul' },
+      { label: '目的地專題', to: '/destination' },
       { label: '高鐵', to: '/high-speed-rail' }
     ]
   },
@@ -142,6 +169,16 @@ const navGroups = [
     ]
   }
 ]
+
+// 分欄改讀 CMS footer 模組；為空時回退內建
+const navGroups = computed(() => {
+  const groups = footer.value?.groups ?? []
+  if (!groups.length) return fallbackNavGroups
+  return groups.map(group => ({
+    title: group.title,
+    items: group.links.map(link => ({ label: link.label, to: link.to }))
+  }))
+})
 </script>
 
 <style scoped>

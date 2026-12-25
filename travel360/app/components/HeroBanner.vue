@@ -2,44 +2,51 @@
   <section class="hero">
     <div class="hero-slides" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
       <div
-        v-for="(banner, idx) in banners"
+        v-for="(banner, idx) in slides"
         :key="banner.id"
         class="slide"
         :class="{ active: idx === current }"
       >
         <template v-if="idx === current">
-          <!-- 底層：同一張海報放大模糊，僅在行動端用來填滿容器（純裝飾） -->
-          <NuxtImg
-            class="slide__bg"
-            :src="banner.image"
-            alt=""
-            aria-hidden="true"
-            format="webp"
-            :width="1536"
-            :height="439"
-            sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
-            loading="eager"
-          />
-          <!-- 前景：海報本體 -->
-          <NuxtImg
-            class="slide__img"
-            :src="banner.image"
-            :alt="banner.title"
-            format="webp"
-            :width="1536"
-            :height="439"
-            sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
-            loading="eager"
-            fetchpriority="high"
-            :preload="{ fetchPriority: 'high' }"
-          />
+          <!-- 有設定連結時整張海報可點擊 -->
+          <component
+            :is="banner.to ? 'NuxtLink' : 'div'"
+            :to="banner.to || undefined"
+            class="slide__media"
+          >
+            <!-- 底層：同一張海報放大模糊，僅在行動端用來填滿容器（純裝飾） -->
+            <NuxtImg
+              class="slide__bg"
+              :src="banner.image"
+              alt=""
+              aria-hidden="true"
+              format="webp"
+              :width="1536"
+              :height="439"
+              sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+              loading="eager"
+            />
+            <!-- 前景：海報本體 -->
+            <NuxtImg
+              class="slide__img"
+              :src="banner.image"
+              :alt="banner.title"
+              format="webp"
+              :width="1536"
+              :height="439"
+              sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+              loading="eager"
+              fetchpriority="high"
+              :preload="{ fetchPriority: 'high' }"
+            />
+          </component>
         </template>
       </div>
 
       <!-- 轮播指示器 -->
       <div class="indicators">
         <button
-          v-for="(banner, idx) in banners"
+          v-for="(banner, idx) in slides"
           :key="banner.id"
           class="indicator"
           :class="{ active: idx === current }"
@@ -65,14 +72,29 @@
 </template>
 
 <script setup lang="ts">
-import { banners } from '~/data/tours'
+import { banners as staticBanners } from '~/data/tours'
+
+// CMS 首頁裝修傳入；為空時回退內建海報
+type HeroSlide = { id: string | number; image: string; title: string; to?: string | null }
+
+const props = withDefaults(
+  defineProps<{ banners?: HeroSlide[] }>(),
+  { banners: () => [] }
+)
+
+const slides = computed<HeroSlide[]>(() => (props.banners.length ? props.banners : staticBanners))
 
 const current = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 
+// 來源切換（例如預覽草稿）時，避免索引越界
+watch(() => slides.value.length, (len) => {
+  if (current.value >= len) current.value = 0
+})
+
 onMounted(() => {
   timer = setInterval(() => {
-    current.value = (current.value + 1) % banners.length
+    current.value = (current.value + 1) % slides.value.length
   }, 5000)
 })
 
@@ -82,11 +104,11 @@ onUnmounted(() => {
 
 // 手動切換上一張 / 下一張
 function prev() {
-  current.value = (current.value - 1 + banners.length) % banners.length
+  current.value = (current.value - 1 + slides.value.length) % slides.value.length
 }
 
 function next() {
-  current.value = (current.value + 1) % banners.length
+  current.value = (current.value + 1) % slides.value.length
 }
 
 // 移動端：支援左右滑動切換
@@ -128,6 +150,13 @@ function onTouchEnd(e: TouchEvent) {
 
 .slide.active {
   opacity: 1;
+}
+
+/* 海報容器：有連結時為 <a>，否則為 <div>，需與 .slide 同層定位 */
+.slide__media {
+  position: absolute;
+  inset: 0;
+  display: block;
 }
 
 .slide__bg,

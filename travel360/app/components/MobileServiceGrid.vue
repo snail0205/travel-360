@@ -3,7 +3,7 @@
     <div class="container">
       <nav class="m-services__grid" aria-label="服務分類">
         <NuxtLink
-          v-for="item in services"
+          v-for="item in items"
           :key="item.label"
           :to="item.to"
           class="m-services__item"
@@ -19,8 +19,19 @@
 </template>
 
 <script setup lang="ts">
-// 服務宮格：連結沿用站內既有分類（?cat=）與列表頁，未開放的服務指向「全部產品」
-const services = [
+// 服務宮格：CMS 首頁裝修可傳入；為空時回退內建清單
+interface ServiceItem {
+  label: string
+  icon: string
+  bg: string
+  color: string
+  to: string
+}
+
+const props = withDefaults(defineProps<{ services?: ServiceItem[] }>(), { services: () => [] })
+
+// 連結沿用站內既有分類（?cat=）與列表頁，未開放的服務指向「全部產品」
+const defaultServices: ServiceItem[] = [
   { label: '機票', icon: 'i-lucide-plane', bg: '#e6f0ff', color: '#2563eb', to: '/category?cat=free' },
   { label: '酒店', icon: 'i-lucide-building-2', bg: '#e5f7ef', color: '#0f9d58', to: '/category?cat=free' },
   { label: '高鐵', icon: 'i-lucide-train-front', bg: '#efe8ff', color: '#7c3aed', to: '/high-speed-rail' },
@@ -34,6 +45,8 @@ const services = [
   { label: '當地玩樂', icon: 'i-lucide-party-popper', bg: '#e9f7e6', color: '#16a34a', to: '/category?cat=ticket' },
   { label: '全部產品', icon: 'i-lucide-layout-grid', bg: '#eef1f5', color: '#475569', to: '/category' }
 ]
+
+const items = computed(() => (props.services.length ? props.services : defaultServices))
 </script>
 
 <style scoped>

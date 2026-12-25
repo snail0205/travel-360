@@ -105,15 +105,20 @@ import { faqGroups } from '~/data/faqs'
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
+// 內容優先取 CMS 已發佈的 FAQ 分組（scope=all），未初始化時回退 app/data/faqs.ts 的內建問答
+const { groups: cmsGroups } = useCmsFaq('all', faqGroups)
+
 // 為每個分類與問題建立穩定 id，供側欄目錄與捲動定位使用
-const groups = faqGroups.map((group, gi) => ({
-  ...group,
-  id: `faq-group-${gi}`,
-  items: group.items.map((item, qi) => ({
-    ...item,
-    id: `faq-q-${gi}-${qi}`
+const groups = computed(() =>
+  cmsGroups.value.map((group, gi) => ({
+    ...group,
+    id: `faq-group-${gi}`,
+    items: group.items.map((item, qi) => ({
+      ...item,
+      id: `faq-q-${gi}-${qi}`
+    }))
   }))
-}))
+)
 
 const breadcrumbItems: BreadcrumbItem[] = [
   { label: '首頁', to: '/' },
@@ -126,8 +131,8 @@ const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
 
 const filteredGroups = computed(() => {
   const kw = normalizedKeyword.value
-  if (!kw) return groups
-  return groups
+  if (!kw) return groups.value
+  return groups.value
     .map(group => ({
       ...group,
       items: group.items.filter(item =>
@@ -138,7 +143,7 @@ const filteredGroups = computed(() => {
 })
 
 // 分類展開狀態：預設全部展開，搜尋時只展開有結果的分類
-const openGroups = ref<string[]>(groups.map(group => group.id))
+const openGroups = ref<string[]>(groups.value.map(group => group.id))
 
 function isOpen(id: string) {
   return openGroups.value.includes(id)
@@ -149,12 +154,6 @@ function toggleGroup(id: string) {
   if (index === -1) openGroups.value.push(id)
   else openGroups.value.splice(index, 1)
 }
-
-watch(normalizedKeyword, () => {
-  openGroups.value = normalizedKeyword.value
-    ? filteredGroups.value.map(group => group.id)
-    : groups.map(group => group.id)
-})
 
 // 把逐行答案整理為段落與圓點清單（行首為「•」者視為清單項）
 type AnswerBlock =
@@ -186,12 +185,28 @@ function answerBlocks(lines: string[]): AnswerBlock[] {
 }
 
 // 捲動定位與高亮
-const activeId = ref(groups[0]?.items[0]?.id ?? '')
+const activeId = ref(groups.value[0]?.items[0]?.id ?? '')
 
 const activeGroupId = computed(() => {
-  if (groups.some(group => group.id === activeId.value)) return activeId.value
-  return groups.find(group => group.items.some(item => item.id === activeId.value))?.id
-    ?? groups[0]?.id
+  const list = groups.value
+  if (list.some(group => group.id === activeId.value)) return activeId.value
+  return list.find(group => group.items.some(item => item.id === activeId.value))?.id
+    ?? list[0]?.id
+})
+
+// CMS 資料載入後（或切換 preview）：重新展開全部分類，並修正當前高亮錨點
+watch(groups, (list) => {
+  openGroups.value = list.map(group => group.id)
+  if (!list.some(group => group.items.some(item => item.id === activeId.value))) {
+    activeId.value = list[0]?.items[0]?.id ?? ''
+  }
+})
+
+// 搜尋關鍵字變動：只展開有結果的分類；清空時展開全部
+watch(normalizedKeyword, () => {
+  openGroups.value = normalizedKeyword.value
+    ? filteredGroups.value.map(group => group.id)
+    : groups.value.map(group => group.id)
 })
 
 function scrollTo(id: string) {
@@ -203,7 +218,7 @@ function scrollTo(id: string) {
 }
 
 function scrollToGroup(id: string) {
-  const group = groups.find(item => item.id === id)
+  const group = groups.value.find(item => item.id === id)
   scrollTo(group?.items[0]?.id ?? id)
 }
 
@@ -224,31 +239,33 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', updateActive)
 })
 
-// 結構化資料：FAQPage（Google 富媒體搜尋結果）＋ BreadcrumbList（首頁 > 常見問題）
-const faqPageSchema = {
-  '@type': 'FAQPage',
-  mainEntity: faqGroups.flatMap(group => group.items).map(faq => ({
-    '@type': 'Question',
-    name: faq.q,
-    acceptedAnswer: {
-      '@type': 'Answer',
-      text: faq.a.join('\n')
-    }
-  }))
-}
+// 結構化資料：FAQPage（只輸出當前頁面實際渲染的問答）＋ BreadcrumbList（首頁 > 常見問題）
+const faqJsonLd = computed(() =>
+  jsonLdGraph([
+    {
+      '@type': 'FAQPage',
+      mainEntity: cmsGroups.value.flatMap(group => group.items).map(faq => ({
+        '@type': 'Question',
+        name: faq.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.a.join('\n')
+        }
+      }))
+    },
+    breadcrumbSchema(siteUrl, [
+      { label: '首頁', to: '/' },
+      { label: '常見問題' }
+    ])
+  ])
+)
 
 useHead({
   title: '常見問題 | 旅遊360',
   script: [
     {
       type: 'application/ld+json',
-      innerHTML: jsonLdGraph([
-        faqPageSchema,
-        breadcrumbSchema(siteUrl, [
-          { label: '首頁', to: '/' },
-          { label: '常見問題' }
-        ])
-      ])
+      innerHTML: () => faqJsonLd.value
     }
   ]
 })

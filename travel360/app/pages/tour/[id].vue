@@ -626,7 +626,7 @@
         <span class="m-faq__hint">{{ faqOpen ? '收起' : '查看全部' }}</span>
         <UIcon name="i-lucide-chevron-down" />
       </button>
-      <FaqSection class="tour-faq" :class="{ 'is-open': faqOpen }" title="常見問題" :groups="tourFaqGroups" />
+      <FaqSection class="tour-faq" :class="{ 'is-open': faqOpen }" title="常見問題" :groups="tourFaqList" />
     </section>
 
     <!-- ===== 移動端底部操作欄（桌機隱藏） ===== -->
@@ -677,6 +677,9 @@ import type { BreadcrumbItem } from '@nuxt/ui'
 import { getTourById, categories, shortTours, longTours, asiaTours } from '~/data/tours'
 import type { ShortTour } from '~/data/tours'
 import { tourFaqGroups } from '~/data/faqs'
+
+// 內容優先取 CMS 已發佈的 FAQ 分組（scope=tour），未初始化時回退內建問答
+const { groups: tourFaqList } = useCmsFaq('tour', tourFaqGroups)
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 

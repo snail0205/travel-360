@@ -6,6 +6,7 @@ export default defineEventHandler((event) => {
     rawPath.startsWith('/_nuxt') ||
     rawPath.startsWith('/_ipx') ||
     rawPath.startsWith('/images/') ||
+    rawPath.startsWith('/media/') ||
     rawPath.startsWith('/api/') ||
     rawPath.startsWith('/.well-known/')
   ) return
@@ -23,8 +24,10 @@ export default defineEventHandler((event) => {
         rawPath === '/index.md' ||
         rawPath === '/category/index.md' ||
         rawPath === '/faq/index.md' ||
+        rawPath === '/destination/index.md' ||
         /^\/tour\/[^/]+\/index\.md$/.test(rawPath) ||
-        /^\/guide\/[^/]+\/index\.md$/.test(rawPath)
+        /^\/guide\/[^/]+\/index\.md$/.test(rawPath) ||
+        /^\/destination\/[^/]+\/index\.md$/.test(rawPath)
       ) {
         throw createError({ statusCode: 404, statusMessage: 'Not Found' })
       }
