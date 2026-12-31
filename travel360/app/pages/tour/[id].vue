@@ -4,6 +4,12 @@
       <!-- 麵包屑 -->
       <UBreadcrumb :items="items" class="crumbs" />
 
+      <!-- A7：來源過期時不輸出價格與成團狀態，改以中性文案提示 -->
+      <div v-if="stale" class="stale-notice" role="status">
+        <UIcon name="i-lucide-info" class="stale-notice__icon" />
+        <span>本團價格及成團狀態暫未能確認，請向門店查詢，價格以確認時為準。</span>
+      </div>
+
       <!-- ===== 產品摘要（左圖 + 右側卡片） ===== -->
       <section class="summary">
         <div class="summary__grid">
@@ -117,15 +123,19 @@
 
             <div class="booking__price">
               <div class="booking__price-main">
-                <span class="booking__currency">HK$</span>
-                <span class="booking__amount">{{ selectedDatePrice.toLocaleString() }}</span>
-                <span class="booking__unit">/人起</span>
+                <template v-if="selectedDatePrice != null">
+                  <span class="booking__currency">HK$</span>
+                  <span class="booking__amount">{{ selectedDatePrice.toLocaleString() }}</span>
+                  <span class="booking__unit">/人起</span>
+                </template>
+                <span v-else class="booking__amount booking__amount--ask">請向門店查詢</span>
               </div>
-              <div v-if="tour.originalPrice" class="booking__discount">
+              <div v-if="tour.originalPrice && tour.price != null" class="booking__discount">
                 <span class="booking__original">HK${{ tour.originalPrice.toLocaleString() }}</span>
                 <span class="booking__save">已減 HK${{ (tour.originalPrice - tour.price).toLocaleString() }}</span>
               </div>
               <p class="booking__sold">已售 {{ tour.sold }}+ 人</p>
+              <p v-if="priceDisclaimer" class="booking__disclaimer">{{ priceDisclaimer }}</p>
             </div>
 
             <!-- 日期／人數：桌機內嵌；移動端改為底部面板 -->
@@ -196,7 +206,7 @@
                       <span v-if="cell.status" class="day-cell__dot" :class="`is-${cell.status}`" />
                     </span>
                     <span class="day-cell__num">{{ cell.day }}</span>
-                    <span class="day-cell__price">{{ cell.price }}</span>
+                    <span class="day-cell__price">{{ cell.price ?? '' }}</span>
                   </button>
                 </template>
               </div>
@@ -237,7 +247,8 @@
 
               <div class="booking__total">
                 <span>預估團費</span>
-                <strong>HK${{ totalPrice.toLocaleString() }}</strong>
+                <strong v-if="totalPrice != null">HK${{ totalPrice.toLocaleString() }}</strong>
+                <strong v-else>請向門店查詢</strong>
               </div>
 
             </div>
@@ -245,7 +256,8 @@
                 <div class="booking-drawer__footer">
                   <div class="booking-drawer__summary">
                     <span>預估團費</span>
-                    <strong>HK${{ totalPrice.toLocaleString() }}</strong>
+                    <strong v-if="totalPrice != null">HK${{ totalPrice.toLocaleString() }}</strong>
+                    <strong v-else>請向門店查詢</strong>
                   </div>
                   <a
                     :href="whatsappLink"
@@ -280,7 +292,7 @@
             @click="selectQuickDate(d.date)"
           >
             <span class="m-date__day">{{ quickDateLabel(d.date) }}</span>
-            <strong class="m-date__price">HKD {{ d.price.toLocaleString() }}+</strong>
+            <strong class="m-date__price">{{ d.price != null ? `HKD ${d.price.toLocaleString()}+` : '請向門店查詢' }}</strong>
           </button>
         </div>
         <button type="button" class="m-dates__more" @click="openBooking">更多<br>日期</button>
@@ -547,7 +559,7 @@
           <div class="notes__facts">
             <div><span>集合地點</span><strong>{{ tour.meetingPoint }}</strong></div>
             <div><span>出發團號</span><strong>{{ bookingCode }}</strong></div>
-            <div><span>牌照資料</span><strong>旅行代理商牌照編號 354516</strong></div>
+            <div><span>牌照資料</span><strong>旅行代理商牌照編號 {{ agencyLicenceNo }}</strong></div>
           </div>
         </div>
       </section>
@@ -674,8 +686,9 @@
 
 <script setup lang="ts">
 import type { BreadcrumbItem } from '@nuxt/ui'
-import { getTourById, categories, shortTours, longTours, asiaTours } from '~/data/tours'
+import { categories, shortTours, longTours, asiaTours } from '~/data/tours'
 import type { ShortTour } from '~/data/tours'
+import type { CmsDateEntry } from '~/composables/useCmsTour'
 import { tourFaqGroups } from '~/data/faqs'
 
 // 內容優先取 CMS 已發佈的 FAQ 分組（scope=tour），未初始化時回退內建問答
@@ -685,7 +698,48 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
 const route = useRoute()
 const tourId = computed(() => route.params.id as string)
-const tour = computed(() => getTourById(tourId.value))
+// CMS 已發佈詳情（未初始化時回退內建資料）；stale 表示來源過期，價格 / 成團狀態改以中性文案呈現
+const { tour, stale } = useCmsTour(tourId)
+
+const track = useTrack()
+
+// 價格免責聲明：讀 CMS global.priceDisclaimer；後台未填時使用中性預設文案
+const { global: cmsGlobal } = useCmsChrome()
+const DEFAULT_PRICE_DISCLAIMER = '以上價格僅供參考，實際價格及團期以門店確認為準，如有調整恕不另行通知。'
+const priceDisclaimer = computed(() => cmsGlobal.value?.priceDisclaimer?.trim() || DEFAULT_PRICE_DISCLAIMER)
+
+// 旅行社牌照號碼：讀 CMS global.brand.licenceNo，未填時回退既有牌照號
+const agencyLicenceNo = computed(() => {
+  const brand = (cmsGlobal.value?.brand ?? {}) as { licenceNo?: string }
+  return brand.licenceNo?.trim() || '354516'
+})
+
+/** 結構化資料價格：僅採用來源確認的對外展示價（display_price_cents），且來源未過期 */
+const structuredPrice = computed<number | null>(() => {
+  const current = tour.value
+  if (!current || current.stale) return null
+  return current.dates.reduce<number | null>((min, d) => {
+    if (!d.priceConfirmed || d.price == null) return min
+    return min == null || d.price < min ? d.price : min
+  }, null)
+})
+
+// 產品詳情瀏覽事件：同一團號僅上報一次（切換至其他團號時重新上報）
+let lastTrackedTourCode = ''
+watch(
+  tour,
+  (current) => {
+    if (!current || !import.meta.client) return
+    if (lastTrackedTourCode === current.code) return
+    lastTrackedTourCode = current.code
+    track.viewItem({
+      tourCode: current.code,
+      tourTitle: current.title,
+      value: current.price ?? undefined
+    })
+  },
+  { immediate: true }
+)
 
 // 標題：賣點與標題合併為一行長標題（結尾為天數，如圖 2）
 const displayTitle = computed(() => {
@@ -862,9 +916,9 @@ onBeforeUnmount(() => {
 
 // 出發日期日曆
 const dateMap = computed(() => {
-  const map = new Map<string, { price: number, available: boolean }>()
+  const map = new Map<string, CmsDateEntry>()
   tour.value?.dates.forEach((d) => {
-    map.set(d.date, { price: d.price, available: d.available })
+    map.set(d.date, d)
   })
   return map
 })
@@ -917,18 +971,20 @@ function stepMonth(dir: number) {
   activeMonth.value = months.value[next]!.key
 }
 
-// 成團狀態：示範資料（偶數日已成團，逢四快將成團）
+// 成團狀態：沿用後端團期狀態文案（已成團 / 快將成團）；來源過期時無狀態可顯示
 function statusOf(date: string): 'full' | 'soon' | undefined {
-  if (!dateMap.value.get(date)?.available) return undefined
-  const day = Number(date.slice(-2))
-  return day % 4 === 0 ? 'soon' : 'full'
+  const label = dateMap.value.get(date)?.statusLabel
+  if (!label) return undefined
+  if (label.includes('已成團')) return 'full'
+  if (label.includes('快將') || label.includes('少量') || label.includes('即將')) return 'soon'
+  return undefined
 }
 
 interface CalendarCell {
   key: string
   day?: number
   date?: string
-  price?: number
+  price?: number | null
   available?: boolean
   status?: 'full' | 'soon'
   deal?: boolean
@@ -951,7 +1007,7 @@ const calendarCells = computed<CalendarCell[]>(() => {
       price: entry?.price,
       available: entry?.available ?? false,
       status: statusOf(date),
-      deal: !!entry?.available && entry.price === tour.value?.price
+      deal: !!entry?.available && entry.price != null && entry.price === tour.value?.price
     })
   }
   return cells
@@ -964,9 +1020,11 @@ const selectedDateLabel = computed(() => {
   return `${y}年${m}月${d}日（星期${weekday}）`
 })
 
-const selectedDatePrice = computed(() =>
-  dateMap.value.get(selectedDate.value)?.price ?? tour.value?.price ?? 0
-)
+const selectedDatePrice = computed<number | null>(() => {
+  const fromDate = dateMap.value.get(selectedDate.value)?.price
+  if (fromDate != null) return fromDate
+  return tour.value?.price ?? null
+})
 
 const bookingCode = computed(() => {
   const current = tour.value
@@ -980,8 +1038,9 @@ const adults = ref(2)
 const children = ref(0)
 const rooms = ref(1)
 
-const totalPrice = computed(() => {
+const totalPrice = computed<number | null>(() => {
   const adultPrice = selectedDatePrice.value
+  if (adultPrice == null) return null
   const childPrice = Math.round(adultPrice * 0.8)
   return adultPrice * adults.value + childPrice * children.value
 })
@@ -1052,6 +1111,23 @@ useHead(() => {
   if (!current) {
     return { title: '行程不存在 | 旅遊360' }
   }
+  // 價格口徑：來源過期或缺價時不輸出 offers，避免結構化資料與前台中性文案不一致
+  const product: Record<string, unknown> = {
+    '@type': 'Product',
+    name: current.title,
+    description: current.subtitle,
+    image: current.gallery,
+    brand: { '@type': 'Brand', name: '旅遊360' }
+  }
+  // 無經授權的真實評價來源，不輸出 AggregateRating / review（方案 §9.3）
+  if (structuredPrice.value != null) {
+    product.offers = {
+      '@type': 'Offer',
+      price: structuredPrice.value,
+      priceCurrency: 'HKD',
+      availability: 'https://schema.org/InStock'
+    }
+  }
   return {
     title: `${current.title} | 旅遊360`,
     meta: [
@@ -1060,27 +1136,7 @@ useHead(() => {
     script: [
       {
         type: 'application/ld+json',
-        innerHTML: jsonLdGraph([
-          {
-            '@type': 'Product',
-            name: current.title,
-            description: current.subtitle,
-            image: current.gallery,
-            brand: { '@type': 'Brand', name: '旅遊360' },
-            aggregateRating: {
-              '@type': 'AggregateRating',
-              ratingValue: current.reviews.score,
-              reviewCount: current.reviews.total
-            },
-            offers: {
-              '@type': 'Offer',
-              price: current.price,
-              priceCurrency: 'HKD',
-              availability: 'https://schema.org/InStock'
-            }
-          },
-          breadcrumbSchema(siteUrl, items.value)
-        ])
+        innerHTML: jsonLdGraph([product, breadcrumbSchema(siteUrl, items.value)])
       }
     ]
   }
@@ -1105,6 +1161,27 @@ useHead(() => {
 
 .crumbs {
   margin: 16px 0;
+}
+
+/* A7：來源過期提示 */
+.stale-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #f0d9b8;
+  border-radius: 10px;
+  background: #fdf6ec;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: #8a5a1f;
+}
+
+.stale-notice__icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: #c07f2f;
 }
 
 /* 詳情頁加寬至約 1536px（僅本頁生效，不影響全站 .container） */
@@ -1456,6 +1533,12 @@ useHead(() => {
   line-height: 1.1;
 }
 
+.booking__amount--ask {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
 .booking__unit {
   font-size: 0.8125rem;
   color: var(--muted);
@@ -1486,6 +1569,13 @@ useHead(() => {
 .booking__sold {
   margin-top: 6px;
   font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.booking__disclaimer {
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.5;
   color: var(--muted);
 }
 

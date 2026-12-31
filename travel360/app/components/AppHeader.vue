@@ -4,8 +4,8 @@
       <!-- Logo -->
       <NuxtLink to="/" class="logo">
         <NuxtImg
-          src="/images/travel-360-logo.webp"
-          alt="旅遊360 Travel 360 · 灃順集團"
+          :src="logoPath"
+          :alt="logoAlt"
           class="logo-img"
           width="160"
           height="87"
@@ -85,6 +85,13 @@ const fallbackNav: NavItem[] = [
 ]
 
 const { global, menu } = useCmsChrome()
+
+// 頁首 Logo：讀 CMS global.brand（桌面版 logo / logoAlt），為空時回退內建
+const brand = computed(
+  () => (global.value?.brand ?? null) as { logo?: string; logoAlt?: string } | null
+)
+const logoPath = computed(() => brand.value?.logo?.trim() || '/images/travel-360-logo.webp')
+const logoAlt = computed(() => brand.value?.logoAlt?.trim() || '旅遊360 Travel 360 · 灃順集團')
 
 const navSource = computed<NavItem[]>(() => {
   const items = menu.value?.items ?? []
@@ -398,6 +405,78 @@ onBeforeUnmount(() => {
 .slide-leave-to {
   opacity: 0;
   transform: translateY(-10px);
+}
+
+/* ===== 頁首緊湊模式 =====
+   這一行（LOGO + 導航 + WhatsApp + 報名熱線）自然寬度約 1300px，
+   而 .header-inner 預設只佔視口的 75%（1440 視口下僅 1080px）：
+   空間不足時 .header-actions 被 flex 壓縮，WhatsApp 文字折成多行並與熱線重疊。
+   以下在 1025–1900px 逐檔放寬容器寬度、收緊間距、縮小字級，維持單行；
+   ≥1901px 與 ≤1024px（移動端）完全不套用，外觀與原本一致。 */
+
+@media (min-width: 1025px) and (max-width: 1900px) {
+  /* 內容寬度改為近乎滿寬；1920px 時仍為 1440px，與原本 75% 完全相同 */
+  .header-inner {
+    width: 100%;
+    max-width: 1440px;
+    padding: 0 24px;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1400px) {
+  /* 檔位 1：收緊間距，並縮小 LOGO、導航與聯絡資訊字級 */
+  .header-inner {
+    gap: 16px;
+    padding: 0 20px;
+  }
+
+  .nav {
+    margin-left: 8px;
+  }
+
+  .logo-img {
+    height: 44px;
+  }
+
+  .header-actions {
+    gap: 12px;
+  }
+
+  .whatsapp-box {
+    gap: 6px;
+  }
+
+  .whatsapp-box img {
+    width: 36px;
+    height: 36px;
+  }
+
+  .whatsapp-box p,
+  .hotline {
+    font-size: 0.8125rem;
+  }
+
+  .nav :deep([data-slot='link']) {
+    font-size: 0.8125rem;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1200px) {
+  /* 檔位 2：容器再收緊；導航超過 5 項時隱藏末尾兩項次要入口，換取可讀字級 */
+  .header-inner {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .logo-img {
+    height: 40px;
+  }
+
+  .nav :deep([data-slot='item']:nth-child(n + 6)) {
+    display: none;
+  }
 }
 
 @media (max-width: 1024px) {

@@ -48,29 +48,39 @@
 
       <!-- 产品网格 -->
       <div class="tour-section__grid">
-        <ShortTourCard v-for="item in tours" :key="item.id" :tour="item" />
+        <ShortTourCard
+          v-for="item in tours"
+          :key="item.id"
+          :tour="item"
+          :editable="editable"
+          :data-cms-item-kind="editable ? 'tour' : undefined"
+          :data-cms-item-id="editable ? item.tourCode : undefined"
+        />
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import type { ShortTour } from '~/data/tours'
+import type { TourCardView } from '~/data/tours'
 
 const props = withDefaults(
   defineProps<{
     title: string
-    tours: ShortTour[]
+    tours: TourCardView[]
     cities?: string[]
     activeCity?: string
     moreText?: string
     moreTo?: string
+    /** 後台編輯器畫布模式：卡片帶 data-cms-item-* 標記與拖曳手柄 */
+    editable?: boolean
   }>(),
   {
     cities: () => [],
     activeCity: '',
     moreText: '更多線路',
-    moreTo: '/category'
+    moreTo: '/category',
+    editable: false
   }
 )
 

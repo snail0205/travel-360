@@ -9,10 +9,20 @@ import {
   guides,
   tours
 } from '~/data/tours'
-import type { CatalogCategory, Guide, TourDetail } from '~/data/tours'
+import type { Guide, ItineraryDay, TourDetail, TourOverview } from '~/data/tours'
 import { faqGroups } from '~/data/faqs'
-import { destinations, destinationCategoryNames, getDestinationBySlug, getDestinationTours } from '~/data/destinations'
-import type { Destination } from '~/data/destinations'
+import { destinations, destinationCategoryNames, getDestinationTours } from '~/data/destinations'
+import type { Destination, DestinationCategory } from '~/data/destinations'
+import { readGuideBySlug, readGuideList } from '../repositories/guide'
+import type { ResolvedGuide } from '../repositories/guide'
+import { readDestinationBySlug, readDestinationList } from '../repositories/destination'
+import type { ResolvedDestination } from '../repositories/destination'
+import { readFaqGroups } from '../repositories/faq'
+import { listPublishedPages } from '../repositories/page'
+import { readGlobal } from '../repositories/global'
+import { readPublicTourDetail, readPublicTourList } from '../repositories/tours-public'
+import type { PublicTourCard, PublicTourDetail } from '../repositories/tours-public'
+import { listTaxonomies } from '../repositories/taxonomy'
 import {
   AGENT_SKILL_NAME,
   AGENT_SKILL_PATH,
@@ -21,11 +31,34 @@ import {
   SITE_VERSION
 } from './site'
 
+/**
+ * SEO / GEO 產物（sitemap、llms、agents、SKILL、release、Markdown 鏡像）的共用內容建構。
+ *
+ * 依方案 §9.2 / §9.3：一律以「已發佈的倉儲資料」為權威來源，庫未初始化或連線失敗時
+ * 回退到 app/data/* 內建資料，確保任何時候都有可用輸出。
+ * 聯絡方式（WhatsApp / 熱線）與產品、目的地、FAQ、分類皆於此讀取，不再寫死。
+ */
+
+const FALLBACK_WHATSAPP = '85267374688'
+const FALLBACK_HOTLINE = '21277577'
+
 const SITE_DESCRIPTION =
   '旅遊360（灃順集團）為香港旅行社，提供中國長線、廣東短線、亞洲系列旅行團，以及高鐵團、景點門票與簽證代辦服務，支援 WhatsApp 即時報名查詢。'
 
-const WHATSAPP_NUMBER = '85267374688'
-const HOTLINE_NUMBER = '21277577'
+/** 站內分類名稱（fallback / 名稱對照；實際以倉儲 website_category 為準） */
+const CATEGORY_LABEL: Record<string, string> = {
+  guangdong: '廣東短線',
+  'china-long': '中國長線',
+  asia: '亞洲系列',
+  'long-haul': '精選長線',
+  ticket: '景點門票',
+  visa: '簽證服務'
+}
+
+function categoryNameFromKey(key: string | null | undefined): string {
+  if (!key) return ''
+  return CATEGORY_LABEL[key] ?? key
+}
 
 /* ============================ 通用工具 ============================ */
 
@@ -43,12 +76,335 @@ function estimateTokens(markdown: string): number {
   return Math.ceil(markdown.length / 2)
 }
 
-/** 全部可進入詳情頁的團號（本地 tours + 目錄 catalogTours，去重） */
-export function getAllTourIds(): string[] {
-  const ids = new Set<string>()
-  for (const tour of tours) ids.add(tour.id)
-  for (const tour of catalogTours) ids.add(tour.id)
-  return [...ids]
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/** 價格顯示：有價則 HK$N 起，過期 / 缺價改中性文案（A7） */
+function priceLine(price: number | null): string {
+  return price != null ? `參考價格：HK$${price} 起` : '參考價格：請向門店查詢（以確認時為準）'
+}
+
+/* ============================ 倉儲讀取（CMS 優先，內建回退） ============================ */
+
+interface AgentContacts {
+  whatsapp: string
+  hotline: string
+}
+
+/** 聯絡方式（WhatsApp / 報名熱線）讀 global；未初始化時用內建 */
+async function loadContacts(): Promise<AgentContacts> {
+  try {
+    const global = await readGlobal(false)
+    if (global) {
+      let whatsapp = ''
+      let hotline = ''
+      for (const contact of global.contacts) {
+        const digits = contact.number.replace(/\D/g, '')
+        if (!digits) continue
+        if (!whatsapp && contact.type === 'whatsapp') whatsapp = digits
+        if (!hotline && contact.type === 'phone') hotline = digits
+      }
+      return { whatsapp: whatsapp || FALLBACK_WHATSAPP, hotline: hotline || FALLBACK_HOTLINE }
+    }
+  } catch {
+    // 庫未初始化 / 連線失敗 → 回退內建
+  }
+  return { whatsapp: FALLBACK_WHATSAPP, hotline: FALLBACK_HOTLINE }
+}
+
+interface AgentCategory {
+  id: string
+  name: string
+  desc: string
+  count: number
+}
+
+/** 產品分類讀 website_category 詞表；未初始化時回退內建目錄分類 */
+async function loadCategories(): Promise<AgentCategory[]> {
+  try {
+    const rows = await listTaxonomies('website_category')
+    const enabled = rows.filter(row => row.enabled)
+    if (enabled.length) {
+      return enabled.map(row => ({ id: row.key, name: row.name, desc: '', count: row.tourCount }))
+    }
+  } catch {
+    // 回退內建
+  }
+  return categories.map(category => ({ id: category.id, name: category.name, desc: category.desc, count: category.count }))
+}
+
+interface AgentTourCard {
+  code: string
+  title: string
+  days: number
+  price: number | null
+  departureSchedule: string
+  categoryKey: string | null
+  categoryName: string
+  destination: string
+  updatedAt: string | null
+}
+
+function toAgentCard(item: PublicTourCard, cats: AgentCategory[]): AgentTourCard {
+  return {
+    code: item.code,
+    title: item.title,
+    days: item.days,
+    price: item.price,
+    departureSchedule: item.departureSchedule,
+    categoryKey: item.categoryKey,
+    categoryName: cats.find(c => c.id === item.categoryKey)?.name ?? categoryNameFromKey(item.categoryKey),
+    destination: item.destination,
+    updatedAt: item.updatedAt
+  }
+}
+
+/** 內建回退卡片（本地 tours ∪ 目錄 catalogTours，去重，與舊 getTourIds 同集合） */
+function builtinTourCards(): AgentTourCard[] {
+  const seen = new Set<string>()
+  const out: AgentTourCard[] = []
+  for (const tour of tours) {
+    if (seen.has(tour.id)) continue
+    seen.add(tour.id)
+    const days = Number(tour.duration.match(/\d+/)?.[0] ?? 0)
+    out.push({
+      code: tour.id,
+      title: tour.title,
+      days,
+      price: tour.price,
+      departureSchedule: tour.departure,
+      categoryKey: tour.category,
+      categoryName: categoryNameFromKey(tour.category),
+      destination: '',
+      updatedAt: null
+    })
+  }
+  for (const tour of catalogTours) {
+    if (seen.has(tour.id)) continue
+    seen.add(tour.id)
+    out.push({
+      code: tour.id,
+      title: tour.title,
+      days: tour.days,
+      price: tour.price,
+      departureSchedule: tour.departureSchedule,
+      categoryKey: tour.category,
+      categoryName: tour.categoryName,
+      destination: tour.destination,
+      updatedAt: null
+    })
+  }
+  return out
+}
+
+/** 已上架產品卡片（僅可見、未下架）；未初始化時回退內建目錄 */
+async function loadTourCards(): Promise<AgentTourCard[]> {
+  try {
+    const cms = await readPublicTourList({ limit: 100 })
+    if (cms && cms.items.length) {
+      const cats = await loadCategories()
+      return cms.items.map(item => toAgentCard(item, cats))
+    }
+  } catch {
+    // 回退內建
+  }
+  return builtinTourCards()
+}
+
+/** 詳情頁資料：CMS 優先，內建補齊行銷 / 行程內容，價格過期時為 null（A7） */
+export type AgentTourDetail = Omit<TourDetail, 'price' | 'dates' | 'reviews'> & { price: number | null }
+
+function buildAgentDetail(code: string, cms: PublicTourDetail | null, base: TourDetail | undefined): AgentTourDetail | null {
+  if (!cms && !base) return null
+
+  const portal = (cms?.portal ?? {}) as Record<string, unknown>
+
+  const prices = cms
+    ? cms.departures.map(row => row.displayPrice ?? row.adultPrice).filter((value): value is number => value != null)
+    : []
+  const price = cms ? (prices.length ? Math.min(...prices) : null) : base?.price ?? null
+
+  const baseDays = Number(base?.duration.match(/\d+/)?.[0] ?? 0)
+  const days = cms?.days || baseDays || (typeof portal.days === 'number' ? portal.days : 0)
+
+  const tags = cms?.tags.length ? cms.tags.map(tag => tag.name) : base?.tags ?? asStringArray(portal.tags)
+
+  return {
+    id: code,
+    code,
+    title: cms?.title || base?.title || '',
+    subtitle: cms?.subtitle || base?.subtitle || '',
+    image: cms?.imageUrl || base?.image || '',
+    duration: base?.duration || `${days}天`,
+    category: base?.category ?? cms?.categoryKey ?? '',
+    price,
+    originalPrice: base?.originalPrice,
+    tags,
+    highlight: base?.highlight ?? '',
+    departure: base?.departure ?? asString3(portal.departure),
+    rating: base?.rating ?? 0,
+    sold: base?.sold ?? 0,
+    gallery: cms?.gallery.length ? cms.gallery : base?.gallery ?? asStringArray(portal.gallery),
+    highlights: base?.highlights ?? asStringArray(portal.highlights),
+    meetingPoint: base?.meetingPoint ?? '',
+    overview: base?.overview ?? (portal.overview as TourOverview) ?? { image: '', features: [] },
+    itinerary: base?.itinerary ?? ((portal.itinerary as ItineraryDay[]) ?? []),
+    inclusions: base?.inclusions ?? asStringArray(portal.inclusions),
+    exclusions: base?.exclusions ?? asStringArray(portal.exclusions),
+    notes: base?.notes ?? asStringArray(portal.notes)
+  }
+}
+
+function asString3(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+async function loadTourDetail(code: string): Promise<AgentTourDetail | null> {
+  let cms: PublicTourDetail | null = null
+  try {
+    cms = await readPublicTourDetail(code)
+  } catch {
+    cms = null
+  }
+  return buildAgentDetail(code, cms, getTourById(code))
+}
+
+interface AgentDestinationTour {
+  id: string
+  title: string
+  days: number
+  price: number | null
+  departureSchedule: string
+}
+
+interface AgentDestination {
+  slug: string
+  name: string
+  nameEn: string
+  category: DestinationCategory
+  summary: string
+  facts: { label: string; value: string }[]
+  intro: string[]
+  highlights: { title: string; desc: string }[]
+  bestTime: string
+  transport: string[]
+  faqs: { q: string; a: string }[]
+  keywords: string[]
+  tours: AgentDestinationTour[]
+}
+
+interface AgentDestinationListItem {
+  slug: string
+  name: string
+  tagline: string
+  category: DestinationCategory
+}
+
+function fromResolvedDestination(destination: ResolvedDestination): AgentDestination {
+  return {
+    slug: destination.slug,
+    name: destination.name,
+    nameEn: destination.nameEn,
+    category: destination.category,
+    summary: destination.summary,
+    facts: destination.facts,
+    intro: destination.intro,
+    highlights: destination.highlights,
+    bestTime: destination.bestTime,
+    transport: destination.transport,
+    faqs: destination.faqs,
+    keywords: destination.keywords,
+    tours: destination.tours.map(tour => ({
+      id: tour.id,
+      title: tour.title,
+      days: tour.days,
+      price: tour.price,
+      departureSchedule: tour.departureSchedule
+    }))
+  }
+}
+
+function fromBuiltinDestination(destination: Destination): AgentDestination {
+  return {
+    slug: destination.slug,
+    name: destination.name,
+    nameEn: destination.nameEn,
+    category: destination.category,
+    summary: destination.summary,
+    facts: destination.facts,
+    intro: destination.intro,
+    highlights: destination.highlights,
+    bestTime: destination.bestTime,
+    transport: destination.transport,
+    faqs: destination.faqs,
+    keywords: destination.keywords,
+    tours: getDestinationTours(destination).map(tour => ({
+      id: tour.id,
+      title: tour.title,
+      days: tour.days,
+      price: tour.price,
+      departureSchedule: tour.departureSchedule
+    }))
+  }
+}
+
+/** 已發佈目的地列表（含關聯產品）；未初始化時回退內建 */
+async function loadDestinationDetails(): Promise<AgentDestination[]> {
+  try {
+    const list = await readDestinationList(false)
+    if (list && list.length) {
+      const out: AgentDestination[] = []
+      for (const item of list) {
+        const full = await readDestinationBySlug(item.slug, false)
+        if (full) out.push(fromResolvedDestination(full))
+      }
+      if (out.length) return out
+    }
+  } catch {
+    // 回退內建
+  }
+  return destinations.map(fromBuiltinDestination)
+}
+
+async function loadDestinationListItems(): Promise<AgentDestinationListItem[]> {
+  try {
+    const list = await readDestinationList(false)
+    if (list && list.length) {
+      return list.map(item => ({ slug: item.slug, name: item.name, tagline: item.tagline, category: item.category }))
+    }
+  } catch {
+    // 回退內建
+  }
+  return destinations.map(item => ({ slug: item.slug, name: item.name, tagline: item.tagline, category: item.category }))
+}
+
+async function loadDestinationDetail(slug: string): Promise<AgentDestination | null> {
+  try {
+    const full = await readDestinationBySlug(slug, false)
+    if (full) return fromResolvedDestination(full)
+  } catch {
+    // 回退內建
+  }
+  const builtin = destinations.find(item => item.slug === slug)
+  return builtin ? fromBuiltinDestination(builtin) : null
+}
+
+interface AgentFaqGroup {
+  category: string
+  items: { q: string; a: string[] }[]
+}
+
+async function loadFaqs(): Promise<AgentFaqGroup[]> {
+  try {
+    const cms = await readFaqGroups()
+    if (cms && cms.length) {
+      return cms.map(group => ({ category: group.category, items: group.items.map(item => ({ q: item.q, a: item.a })) }))
+    }
+  } catch {
+    // 回退內建
+  }
+  return faqGroups.map(group => ({ category: group.category, items: group.items.map(item => ({ q: item.q, a: item.a })) }))
 }
 
 /* ============================ Sitemap ============================ */
@@ -60,7 +416,7 @@ export interface SitemapEntry {
   priority?: string
 }
 
-export function getSitemapEntries(siteUrl: string): SitemapEntry[] {
+export async function getSitemapEntries(siteUrl: string): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [
     { loc: `${siteUrl}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${siteUrl}/category`, changefreq: 'daily', priority: '0.9' },
@@ -75,37 +431,78 @@ export function getSitemapEntries(siteUrl: string): SitemapEntry[] {
     { loc: `${siteUrl}/privacy`, changefreq: 'yearly', priority: '0.3' }
   ]
 
-  for (const id of getAllTourIds()) {
-    entries.push({ loc: `${siteUrl}/tour/${id}`, changefreq: 'weekly', priority: '0.8' })
-  }
-
-  for (const guide of guides) {
+  for (const card of await loadTourCards()) {
     entries.push({
-      loc: `${siteUrl}/guide/${guide.id}`,
-      lastmod: guide.publishedAt,
-      changefreq: 'monthly',
-      priority: '0.7'
+      loc: `${siteUrl}/tour/${card.code}`,
+      lastmod: card.updatedAt ? card.updatedAt.slice(0, 10) : undefined,
+      changefreq: 'weekly',
+      priority: '0.8'
     })
   }
 
-  entries.push({ loc: `${siteUrl}/destination`, changefreq: 'weekly', priority: '0.8' })
-  for (const destination of destinations) {
+  // 後台「頁面管理」新增並發佈的自訂單頁（排除上方已列出的 about-us / terms / privacy）
+  const listed = new Set(entries.map(entry => entry.loc))
+  for (const page of await loadPublishedPages()) {
+    const loc = `${siteUrl}/${page.slug}`
+    if (listed.has(loc)) continue
+    listed.add(loc)
     entries.push({
-      loc: `${siteUrl}/destination/${destination.slug}`,
+      loc,
+      lastmod: page.updatedAt ? page.updatedAt.toISOString().slice(0, 10) : undefined,
       changefreq: 'monthly',
-      priority: '0.7'
+      priority: '0.6'
     })
   }
 
   return entries
 }
 
-export function buildSitemapXml(siteUrl: string): string {
+/** 已發佈頁面清單（自訂單頁 sitemap 用）；未初始化時回傳空陣列 */
+async function loadPublishedPages() {
+  try {
+    return await listPublishedPages()
+  } catch {
+    return []
+  }
+}
+
+/** 攻略 sitemap 條目讀已發佈攻略（回退內建），lastmod 取發佈日期 */
+async function getGuideSitemapEntries(siteUrl: string): Promise<SitemapEntry[]> {
+  const cards = await loadGuideCards()
+  return cards.map(card => ({
+    loc: `${siteUrl}/guide/${card.slug}`,
+    lastmod: card.publishedDate || undefined,
+    changefreq: 'monthly',
+    priority: '0.7'
+  }))
+}
+
+/** 目的地 sitemap 條目讀已發佈目的地（回退內建） */
+async function getDestinationSitemapEntries(siteUrl: string): Promise<SitemapEntry[]> {
+  const entries: SitemapEntry[] = [
+    { loc: `${siteUrl}/destination`, changefreq: 'weekly', priority: '0.8' }
+  ]
+  for (const destination of await loadDestinationListItems()) {
+    entries.push({
+      loc: `${siteUrl}/destination/${destination.slug}`,
+      changefreq: 'monthly',
+      priority: '0.7'
+    })
+  }
+  return entries
+}
+
+export async function buildSitemapXml(siteUrl: string): Promise<string> {
+  const entries = [
+    ...(await getSitemapEntries(siteUrl)),
+    ...(await getGuideSitemapEntries(siteUrl)),
+    ...(await getDestinationSitemapEntries(siteUrl))
+  ]
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
   ]
-  for (const entry of getSitemapEntries(siteUrl)) {
+  for (const entry of entries) {
     lines.push('  <url>')
     lines.push(`    <loc>${escapeXml(entry.loc)}</loc>`)
     if (entry.lastmod) lines.push(`    <lastmod>${entry.lastmod}</lastmod>`)
@@ -119,7 +516,7 @@ export function buildSitemapXml(siteUrl: string): string {
 
 /* ============================ llms.txt / llms-full.txt ============================ */
 
-function tourMarkdown(tour: TourDetail, siteUrl: string): string {
+function tourMarkdown(tour: AgentTourDetail, siteUrl: string, whatsapp: string): string {
   const lines: string[] = []
   lines.push(`# ${tour.title}`)
   lines.push('')
@@ -127,11 +524,11 @@ function tourMarkdown(tour: TourDetail, siteUrl: string): string {
   lines.push('')
   lines.push(`- 團號：${tour.code}`)
   lines.push(`- 行程天數：${tour.duration}`)
-  lines.push(`- 參考價格：HK$${tour.price} 起`)
+  lines.push(`- ${priceLine(tour.price)}`)
   lines.push(`- 出發安排：${tour.departure}`)
-  lines.push(`- 分類：${categories.find(c => c.id === tour.category)?.name ?? tour.category}`)
+  lines.push(`- 分類：${categoryNameFromKey(tour.category)}`)
   lines.push(`- 產品連結：${siteUrl}/tour/${tour.id}`)
-  lines.push(`- WhatsApp 報名：https://api.whatsapp.com/send/?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(`你好，我想報名「${tour.title}」（團號：${tour.code}）`)}`)
+  lines.push(`- WhatsApp 報名：https://api.whatsapp.com/send/?phone=${whatsapp}&text=${encodeURIComponent(`你好，我想報名「${tour.title}」（團號：${tour.code}）`)}`)
   lines.push('')
 
   if (tour.highlights.length) {
@@ -266,7 +663,169 @@ function guideMarkdown(guide: Guide): string {
   return lines.join('\n')
 }
 
-export function buildLlmsTxt(siteUrl: string): string {
+/* ---------- 攻略讀取（sitemap / llms / 鏡像共用：CMS 已發佈優先，回退內建） ---------- */
+
+/** 攻略連結卡（列表類鏡像只需這些欄位） */
+interface GuideLinkCard {
+  slug: string
+  title: string
+  summary: string
+  publishedDate: string
+  tags: string[]
+}
+
+/** 讀攻略連結卡：庫未初始化或無已發佈攻略時回退內建資料 */
+async function loadGuideCards(): Promise<GuideLinkCard[]> {
+  try {
+    const cms = await readGuideList(false)
+    if (cms && cms.length) {
+      return cms.map(g => ({
+        slug: g.slug,
+        title: g.title,
+        summary: g.summary,
+        publishedDate: g.publishedDate,
+        tags: g.tags
+      }))
+    }
+  } catch {
+    // 庫未初始化 / 連線失敗 → 回退內建
+  }
+  return guides.map(g => ({
+    slug: g.id,
+    title: g.title,
+    summary: g.summary,
+    publishedDate: g.publishedAt,
+    tags: g.tags
+  }))
+}
+
+/** 由已解析的 CMS 攻略產生 Markdown 鏡像，與前台 /guide/<slug> 同源（方案 §7.5） */
+function guideMarkdownFromResolved(guide: ResolvedGuide, siteUrl: string): string {
+  const lines: string[] = []
+  lines.push(`# ${guide.title}`)
+  lines.push('')
+  if (guide.summary) {
+    lines.push(`> ${guide.summary}`)
+    lines.push('')
+  }
+  lines.push(`- 作者：${guideAuthor.name}`)
+  if (guide.publishedDate) lines.push(`- 發佈日期：${guide.publishedDate}`)
+  if (guide.tags.length) lines.push(`- 標籤：${guide.tags.map(tag => `#${tag}`).join(' ')}`)
+  lines.push(`- 攻略連結：${siteUrl}/guide/${guide.slug}`)
+  lines.push('')
+
+  if (guide.lead.length) {
+    lines.push('## 前言')
+    lines.push('')
+    for (const paragraph of guide.lead) {
+      lines.push(paragraph)
+      lines.push('')
+    }
+  }
+
+  for (const section of guide.sections) {
+    lines.push(`## ${section.heading}`)
+    lines.push('')
+    for (const block of section.blocks) {
+      if (block.type === 'p') {
+        lines.push(block.text)
+        lines.push('')
+      } else if (block.type === 'ul') {
+        for (const item of block.items) lines.push(`- ${item}`)
+        lines.push('')
+      } else if (block.type === 'img') {
+        lines.push(`![${block.caption}](${block.url})`)
+        lines.push('')
+      } else if (block.type === 'table') {
+        lines.push(`| ${block.headers.join(' | ')} |`)
+        lines.push(`| ${block.headers.map(() => '---').join(' | ')} |`)
+        for (const row of block.rows) lines.push(`| ${row.join(' | ')} |`)
+        lines.push('')
+      } else if (block.type === 'source') {
+        lines.push(`> 資料來源：${block.text}`)
+        lines.push('')
+      }
+    }
+  }
+
+  if (guide.spots.length) {
+    lines.push('## 行程規劃')
+    lines.push('')
+    for (const spot of guide.spots) lines.push(`- ${spot}`)
+    lines.push('')
+  }
+
+  if (guide.itinerary.length) {
+    lines.push('## 建議行程')
+    lines.push('')
+    for (const day of guide.itinerary) lines.push(`- 第 ${day.day} 天：${day.text}`)
+    lines.push('')
+  }
+
+  if (guide.faqs.length) {
+    lines.push('## 常見問題')
+    lines.push('')
+    for (const faq of guide.faqs) {
+      lines.push(`### ${faq.q}`)
+      lines.push('')
+      lines.push(faq.a)
+      lines.push('')
+    }
+  }
+
+  if (guide.relatedTours.length) {
+    lines.push('## 相關行程')
+    lines.push('')
+    for (const tour of guide.relatedTours) {
+      const meta: string[] = []
+      if (tour.days) meta.push(`${tour.days} 天`)
+      if (tour.price) meta.push(`HK$${tour.price} 起`)
+      if (tour.departureSchedule) meta.push(tour.departureSchedule)
+      lines.push(`- [${tour.title}](${siteUrl}/tour/${tour.id})${meta.length ? `：${meta.join(' · ')}` : ''}`)
+    }
+    lines.push('')
+  }
+
+  // 無真實評價時不渲染整個區塊（方案 §7.5）
+  if (guide.reviews.length) {
+    lines.push('## 旅客評價')
+    lines.push('')
+    for (const review of guide.reviews) {
+      const meta = [`${review.rating}/5`, review.date].filter(Boolean).join(' · ')
+      lines.push(`- ${review.name}（${meta}）：${review.text}`)
+    }
+    lines.push('')
+  }
+
+  return lines.join('\n')
+}
+
+/** 攻略完整 Markdown 鏡像：CMS 已發佈優先，無則回退內建 */
+async function loadGuideMarkdowns(siteUrl: string): Promise<string[]> {
+  try {
+    const cms = await readGuideList(false)
+    if (cms && cms.length) {
+      const out: string[] = []
+      for (const card of cms) {
+        const full = await readGuideBySlug(card.slug, false)
+        if (full) out.push(guideMarkdownFromResolved(full, siteUrl))
+      }
+      if (out.length) return out
+    }
+  } catch {
+    // 回退內建
+  }
+  return guides.map(g => guideMarkdown(g))
+}
+
+export async function buildLlmsTxt(siteUrl: string): Promise<string> {
+  const [cats, destinationList, guideCards, contacts] = await Promise.all([
+    loadCategories(),
+    loadDestinationListItems(),
+    loadGuideCards(),
+    loadContacts()
+  ])
+
   const lines: string[] = []
   lines.push(`# ${SITE_NAME}（旅遊360）`)
   lines.push('')
@@ -284,47 +843,49 @@ export function buildLlmsTxt(siteUrl: string): string {
   lines.push('## 主要頁面')
   lines.push('')
   lines.push(`- [首頁](${siteUrl}/)：品牌簡介、產品分類、精選旅行團、旅遊攻略與常見問題。`)
-  lines.push(`- [旅行團列表](${siteUrl}/category)：可依目的地、分類與價格篩選 24 條示範產品。`)
+  lines.push(`- [旅行團列表](${siteUrl}/category)：可依目的地、分類與價格篩選已上架產品。`)
   lines.push(`- [目的地專題](${siteUrl}/destination)：按目的地整理行程、玩法、最佳季節與長尾關鍵詞。`)
   lines.push(`- [常見問題](${siteUrl}/faq)：報名預訂、行程變動與退款、證件保險、客製化服務共 4 類問題。`)
   lines.push(`- [關於我們](${siteUrl}/about-us)：公司簡介、產品與服務、服務承諾及全港分行網絡。`)
-  lines.push(`- [分行地址](${siteUrl}/branches)：全港 12 間分行地址及聯絡電話。`)
+  lines.push(`- [分行地址](${siteUrl}/branches)：全港分行地址及聯絡電話。`)
   lines.push(`- [用戶協議](${siteUrl}/terms)：預訂付款、行程變更、取消退款、責任限制及適用法律等服務條款。`)
   lines.push(`- [隱私政策](${siteUrl}/privacy)：個人資料的收集、使用、分享、保安及查閱更正權利。`)
   lines.push('')
 
   lines.push('## 產品分類')
   lines.push('')
-  for (const category of categories) {
-    lines.push(`- [${category.name}](${siteUrl}/category?cat=${category.id})：${category.desc}。`)
+  for (const category of cats) {
+    lines.push(`- [${category.name}](${siteUrl}/category?cat=${category.id})${category.desc ? `：${category.desc}` : ''}。`)
   }
   lines.push('')
 
   lines.push('## 目的地專題')
   lines.push('')
-  for (const destination of destinations) {
+  for (const destination of destinationList) {
     lines.push(`- [${destination.name}旅行團](${siteUrl}/destination/${destination.slug})：${destination.tagline}`)
   }
   lines.push('')
 
   lines.push('## 旅遊攻略')
   lines.push('')
-  for (const guide of guides) {
-    lines.push(`- [${guide.title}](${siteUrl}/guide/${guide.id})：${guide.summary}`)
+  for (const card of guideCards) {
+    lines.push(`- [${card.title}](${siteUrl}/guide/${card.slug})：${card.summary}`)
   }
   lines.push('')
 
   lines.push('## 聯絡方式')
   lines.push('')
-  lines.push(`- WhatsApp 報名：${WHATSAPP_NUMBER}`)
-  lines.push(`- 報名熱線：${HOTLINE_NUMBER}`)
+  lines.push(`- WhatsApp 報名：${contacts.whatsapp}`)
+  lines.push(`- 報名熱線：${contacts.hotline}`)
   lines.push('- 說明：本網站為示範網站，不設網上付款。')
   lines.push('')
 
   return lines.join('\n')
 }
 
-export function buildLlmsFullTxt(siteUrl: string): string {
+export async function buildLlmsFullTxt(siteUrl: string): Promise<string> {
+  const contacts = await loadContacts()
+
   const lines: string[] = []
   lines.push(`# ${SITE_NAME}（旅遊360）完整內容`)
   lines.push('')
@@ -335,10 +896,10 @@ export function buildLlmsFullTxt(siteUrl: string): string {
 
   lines.push('# 旅行團產品')
   lines.push('')
-  for (const id of getAllTourIds()) {
-    const tour = getTourById(id)
+  for (const card of await loadTourCards()) {
+    const tour = await loadTourDetail(card.code)
     if (!tour) continue
-    lines.push(tourMarkdown(tour, siteUrl))
+    lines.push(tourMarkdown(tour, siteUrl, contacts.whatsapp))
     lines.push('')
     lines.push('---')
     lines.push('')
@@ -346,8 +907,8 @@ export function buildLlmsFullTxt(siteUrl: string): string {
 
   lines.push('# 目的地專題')
   lines.push('')
-  for (const destination of destinations) {
-    lines.push(destinationMarkdown(destination, siteUrl))
+  for (const destination of await loadDestinationDetails()) {
+    lines.push(destinationMarkdown(destination, siteUrl, contacts.whatsapp))
     lines.push('')
     lines.push('---')
     lines.push('')
@@ -355,8 +916,8 @@ export function buildLlmsFullTxt(siteUrl: string): string {
 
   lines.push('# 旅遊攻略')
   lines.push('')
-  for (const guide of guides) {
-    lines.push(guideMarkdown(guide))
+  for (const markdown of await loadGuideMarkdowns(siteUrl)) {
+    lines.push(markdown)
     lines.push('')
     lines.push('---')
     lines.push('')
@@ -364,7 +925,7 @@ export function buildLlmsFullTxt(siteUrl: string): string {
 
   lines.push('# 常見問題')
   lines.push('')
-  for (const group of faqGroups) {
+  for (const group of await loadFaqs()) {
     lines.push(`## ${group.category}`)
     lines.push('')
     for (const item of group.items) {
@@ -422,7 +983,9 @@ export function buildAgentsMd(siteUrl: string): string {
   return lines.join('\n')
 }
 
-export function buildAgentSkillMd(siteUrl: string): string {
+export async function buildAgentSkillMd(siteUrl: string): Promise<string> {
+  const [cats, contacts] = await Promise.all([loadCategories(), loadContacts()])
+
   const lines: string[] = []
   lines.push('---')
   lines.push(`name: ${AGENT_SKILL_NAME}`)
@@ -450,26 +1013,26 @@ export function buildAgentSkillMd(siteUrl: string): string {
   lines.push('')
   lines.push('## 產品分類')
   lines.push('')
-  for (const category of categories) {
-    lines.push(`- ${category.name}（${category.id}）：${category.desc}`)
+  for (const category of cats) {
+    lines.push(`- ${category.name}（${category.id}）${category.desc ? `：${category.desc}` : ''}`)
   }
   lines.push('')
   lines.push('## 回答規範')
   lines.push('')
   lines.push('- 以繁體中文回答。')
   lines.push('- 價格須標明為「參考價」，並提醒以報名時確認為準。')
-  lines.push('- 報名與查詢導向 WhatsApp（' + WHATSAPP_NUMBER + '）或報名熱線（' + HOTLINE_NUMBER + '）。')
+  lines.push('- 報名與查詢導向 WhatsApp（' + contacts.whatsapp + '）或報名熱線（' + contacts.hotline + '）。')
   lines.push('- 本站為示範網站，不設網上付款。')
   lines.push('')
   return lines.join('\n')
 }
 
-export function buildAgentSkillDigest(siteUrl: string): string {
-  const hex = createHash('sha256').update(buildAgentSkillMd(siteUrl), 'utf8').digest('hex')
+export async function buildAgentSkillDigest(siteUrl: string): Promise<string> {
+  const hex = createHash('sha256').update(await buildAgentSkillMd(siteUrl), 'utf8').digest('hex')
   return `sha256:${hex}`
 }
 
-export function buildAgentSkillsIndex(siteUrl: string) {
+export async function buildAgentSkillsIndex(siteUrl: string) {
   return {
     $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
     skills: [
@@ -478,7 +1041,7 @@ export function buildAgentSkillsIndex(siteUrl: string) {
         type: 'skill-md',
         description: '查詢旅遊360（travel360）的旅行團產品、行程、參考價格、FAQ 與 WhatsApp 報名方式。',
         url: `${siteUrl}${AGENT_SKILL_PATH}`,
-        digest: buildAgentSkillDigest(siteUrl)
+        digest: await buildAgentSkillDigest(siteUrl)
       }
     ]
   }
@@ -502,8 +1065,8 @@ export function buildApiCatalog(siteUrl: string) {
   }
 }
 
-export function buildReleaseJson(siteUrl: string) {
-  const fullText = buildLlmsFullTxt(siteUrl)
+export async function buildReleaseJson(siteUrl: string) {
+  const fullText = await buildLlmsFullTxt(siteUrl)
   const fullDigest = createHash('sha256').update(fullText, 'utf8').digest('hex')
   return {
     name: SITE_NAME,
@@ -525,41 +1088,52 @@ export function buildReleaseJson(siteUrl: string) {
 
 /* ============================ Markdown 鏡像 ============================ */
 
-const CATEGORY_IDS: CatalogCategory[] = ['guangdong', 'china-long', 'asia']
+async function homeMarkdown(siteUrl: string): Promise<string> {
+  const [cats, cards, guideCards, faqs, contacts] = await Promise.all([
+    loadCategories(),
+    loadTourCards(),
+    loadGuideCards(),
+    loadFaqs(),
+    loadContacts()
+  ])
 
-function homeMarkdown(siteUrl: string): string {
+  const countOf = (key: string) => cards.filter(card => card.categoryKey === key).length
+
   const lines: string[] = []
   lines.push(`# ${SITE_NAME}（旅遊360）`)
   lines.push('')
   lines.push(`> ${SITE_DESCRIPTION}`)
   lines.push('')
-  lines.push(`網站：${siteUrl}/　｜　WhatsApp 報名：${WHATSAPP_NUMBER}　｜　報名熱線：${HOTLINE_NUMBER}`)
+  lines.push(`網站：${siteUrl}/　｜　WhatsApp 報名：${contacts.whatsapp}　｜　報名熱線：${contacts.hotline}`)
   lines.push('')
 
   lines.push('## 產品分類')
   lines.push('')
-  for (const category of categories) {
-    lines.push(`- [${category.name}](${siteUrl}/category?cat=${category.id})：${category.desc}（${category.count} 條）`)
+  for (const category of cats) {
+    const parts = [category.desc, `${countOf(category.id)} 條`].filter(Boolean)
+    lines.push(`- [${category.name}](${siteUrl}/category?cat=${category.id})${parts.length ? `：${parts.join('｜')}` : ''}`)
   }
   lines.push('')
 
   lines.push('## 精選旅行團')
   lines.push('')
-  for (const tour of catalogTours) {
-    lines.push(`- [${tour.title}](${siteUrl}/tour/${tour.id})：${tour.days} 天 · HK$${tour.price} 起 · ${tour.destination}`)
+  for (const card of cards) {
+    const price = card.price != null ? `HK$${card.price} 起` : '價格請向門店查詢'
+    const meta = [card.days ? `${card.days} 天` : '', price, card.destination].filter(Boolean).join(' · ')
+    lines.push(`- [${card.title}](${siteUrl}/tour/${card.code})：${meta}`)
   }
   lines.push('')
 
   lines.push('## 旅遊攻略')
   lines.push('')
-  for (const guide of guides) {
-    lines.push(`- [${guide.title}](${siteUrl}/guide/${guide.id})：${guide.summary}`)
+  for (const card of guideCards) {
+    lines.push(`- [${card.title}](${siteUrl}/guide/${card.slug})：${card.summary}`)
   }
   lines.push('')
 
   lines.push('## 常見問題')
   lines.push('')
-  for (const group of faqGroups) {
+  for (const group of faqs) {
     lines.push(`- [${group.category}](${siteUrl}/faq)：共 ${group.items.length} 題`)
   }
   lines.push('')
@@ -567,39 +1141,41 @@ function homeMarkdown(siteUrl: string): string {
   return lines.join('\n')
 }
 
-function categoryMarkdown(siteUrl: string, cat?: string): string {
-  const valid = (CATEGORY_IDS as string[]).includes(cat ?? '')
-  const list = valid ? catalogTours.filter(tour => tour.category === cat) : catalogTours
+async function categoryMarkdown(siteUrl: string, cat?: string): Promise<string> {
+  const cats = await loadCategories()
+  const valid = cats.some(category => category.id === cat)
+  const all = await loadTourCards()
+  const list = valid ? all.filter(card => card.categoryKey === cat) : all
   const title = valid
-    ? categories.find(category => category.id === cat)?.name ?? '旅行團列表'
+    ? cats.find(category => category.id === cat)?.name ?? '旅行團列表'
     : '旅行團列表'
 
   const lines: string[] = []
   lines.push(`# ${title}`)
   lines.push('')
-  lines.push(`> 旅遊360 旅行團列表，共 ${list.length} 條示範產品，可按目的地、分類與價格篩選。`)
+  lines.push(`> 旅遊360 旅行團列表，共 ${list.length} 條已上架產品，可按目的地、分類與價格篩選。`)
   lines.push('')
   for (const tour of list) {
     lines.push(`## ${tour.title}`)
     lines.push('')
-    lines.push(`- 團號：${tour.tourCode}`)
+    lines.push(`- 團號：${tour.code}`)
     lines.push(`- 行程天數：${tour.days} 天`)
-    lines.push(`- 參考價格：HK$${tour.price} 起`)
+    lines.push(`- ${priceLine(tour.price)}`)
     lines.push(`- 出發安排：${tour.departureSchedule}`)
-    lines.push(`- 分類：${tour.categoryName}　｜　目的地：${tour.destination}`)
-    lines.push(`- 產品連結：${siteUrl}/tour/${tour.id}`)
+    lines.push(`- 分類：${tour.categoryName}${tour.destination ? `　｜　目的地：${tour.destination}` : ''}`)
+    lines.push(`- 產品連結：${siteUrl}/tour/${tour.code}`)
     lines.push('')
   }
   return lines.join('\n')
 }
 
-function faqMarkdown(siteUrl: string): string {
+async function faqMarkdown(siteUrl: string): Promise<string> {
   const lines: string[] = []
   lines.push('# 常見問題')
   lines.push('')
   lines.push(`> 旅遊360 常見問題，包含報名預訂、行程變動與退款、證件保險、客製化服務。`)
   lines.push('')
-  for (const group of faqGroups) {
+  for (const group of await loadFaqs()) {
     lines.push(`## ${group.category}`)
     lines.push('')
     for (const item of group.items) {
@@ -617,7 +1193,7 @@ function faqMarkdown(siteUrl: string): string {
 
 /* ============================ 目的地專題 Markdown ============================ */
 
-function destinationMarkdown(destination: Destination, siteUrl: string): string {
+function destinationMarkdown(destination: AgentDestination, siteUrl: string, whatsapp: string): string {
   const lines: string[] = []
   const pageUrl = `${siteUrl}/destination/${destination.slug}`
 
@@ -629,7 +1205,7 @@ function destinationMarkdown(destination: Destination, siteUrl: string): string 
   for (const fact of destination.facts) lines.push(`- ${fact.label}：${fact.value}`)
   lines.push(`- 專題連結：${pageUrl}`)
   lines.push(
-    `- WhatsApp 報名：https://api.whatsapp.com/send/?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(`你好，我想查詢${destination.name}旅行團`)}`
+    `- WhatsApp 報名：https://api.whatsapp.com/send/?phone=${whatsapp}&text=${encodeURIComponent(`你好，我想查詢${destination.name}旅行團`)}`
   )
   lines.push('')
 
@@ -653,14 +1229,12 @@ function destinationMarkdown(destination: Destination, siteUrl: string): string 
     }
   }
 
-  const tours = getDestinationTours(destination)
-  if (tours.length) {
+  if (destination.tours.length) {
     lines.push(`## ${destination.name}精選行程`)
     lines.push('')
-    for (const tour of tours) {
-      lines.push(
-        `- [${tour.title}](${siteUrl}/tour/${tour.id})：${tour.days} 天 · HK$${tour.price} 起 · ${tour.departureSchedule}`
-      )
+    for (const tour of destination.tours) {
+      const price = tour.price != null ? `HK$${tour.price} 起` : '價格請向門店查詢'
+      lines.push(`- [${tour.title}](${siteUrl}/tour/${tour.id})：${tour.days} 天 · ${price} · ${tour.departureSchedule}`)
     }
     lines.push('')
   }
@@ -697,7 +1271,9 @@ function destinationMarkdown(destination: Destination, siteUrl: string): string 
   return lines.join('\n')
 }
 
-function destinationIndexMarkdown(siteUrl: string): string {
+async function destinationIndexMarkdown(siteUrl: string): Promise<string> {
+  const list = await loadDestinationListItems()
+
   const lines: string[] = []
   lines.push('# 旅遊目的地專題')
   lines.push('')
@@ -707,11 +1283,11 @@ function destinationIndexMarkdown(siteUrl: string): string {
   lines.push('')
 
   for (const filter of DESTINATION_FILTER_ORDER) {
-    const list = destinations.filter(destination => destination.category === filter.value)
-    if (!list.length) continue
+    const group = list.filter(destination => destination.category === filter.value)
+    if (!group.length) continue
     lines.push(`## ${filter.label}`)
     lines.push('')
-    for (const destination of list) {
+    for (const destination of group) {
       lines.push(`- [${destination.name}旅行團](${siteUrl}/destination/${destination.slug})：${destination.tagline}`)
     }
     lines.push('')
@@ -721,7 +1297,7 @@ function destinationIndexMarkdown(siteUrl: string): string {
 }
 
 /** 目的地分類排序（與頁面篩選一致，僅取實際分類） */
-const DESTINATION_FILTER_ORDER: { value: Destination['category']; label: string }[] = [
+const DESTINATION_FILTER_ORDER: { value: DestinationCategory; label: string }[] = [
   { value: 'guangdong', label: '廣東短線' },
   { value: 'china-long', label: '中國長線' },
   { value: 'asia', label: '亞洲系列' },
@@ -733,28 +1309,45 @@ const DESTINATION_FILTER_ORDER: { value: Destination['category']; label: string 
  * 支援：/index.md、/category/index.md、/faq/index.md、/tour/<id>/index.md、
  *       /guide/<id>/index.md、/destination/index.md、/destination/<slug>/index.md
  */
-export function renderMarkdownMirror(siteUrl: string, rawPath: string, cat?: string): string | null {
-  if (rawPath === '/index.md') return homeMarkdown(siteUrl)
-  if (rawPath === '/category/index.md') return categoryMarkdown(siteUrl, cat)
-  if (rawPath === '/faq/index.md') return faqMarkdown(siteUrl)
-  if (rawPath === '/destination/index.md') return destinationIndexMarkdown(siteUrl)
+export async function renderMarkdownMirror(
+  siteUrl: string,
+  rawPath: string,
+  cat?: string
+): Promise<string | null> {
+  if (rawPath === '/index.md') return await homeMarkdown(siteUrl)
+  if (rawPath === '/category/index.md') return await categoryMarkdown(siteUrl, cat)
+  if (rawPath === '/faq/index.md') return await faqMarkdown(siteUrl)
+  if (rawPath === '/destination/index.md') return await destinationIndexMarkdown(siteUrl)
 
   const tourMatch = rawPath.match(/^\/tour\/([^/]+)\/index\.md$/)
   if (tourMatch) {
-    const tour = getTourById(decodeURIComponent(tourMatch[1]!))
-    return tour ? tourMarkdown(tour, siteUrl) : null
+    const code = decodeURIComponent(tourMatch[1]!)
+    const tour = await loadTourDetail(code)
+    if (!tour) return null
+    const contacts = await loadContacts()
+    return tourMarkdown(tour, siteUrl, contacts.whatsapp)
   }
 
   const guideMatch = rawPath.match(/^\/guide\/([^/]+)\/index\.md$/)
   if (guideMatch) {
-    const guide = getGuideById(decodeURIComponent(guideMatch[1]!))
-    return guide ? guideMarkdown(guide) : null
+    const slug = decodeURIComponent(guideMatch[1]!)
+    // 優先讀 CMS 已發佈攻略（與前台 /guide/<slug> 同源），無則回退內建
+    try {
+      const cmsGuide = await readGuideBySlug(slug, false)
+      if (cmsGuide) return guideMarkdownFromResolved(cmsGuide, siteUrl)
+    } catch {
+      // 庫未初始化 / 連線失敗 → 回退內建
+    }
+    const local = getGuideById(slug)
+    return local ? guideMarkdown(local) : null
   }
 
   const destinationMatch = rawPath.match(/^\/destination\/([^/]+)\/index\.md$/)
   if (destinationMatch) {
-    const destination = getDestinationBySlug(decodeURIComponent(destinationMatch[1]!))
-    return destination ? destinationMarkdown(destination, siteUrl) : null
+    const destination = await loadDestinationDetail(decodeURIComponent(destinationMatch[1]!))
+    if (!destination) return null
+    const contacts = await loadContacts()
+    return destinationMarkdown(destination, siteUrl, contacts.whatsapp)
   }
 
   return null

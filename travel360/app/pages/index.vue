@@ -1,146 +1,23 @@
 <template>
   <div class="home">
-    <!-- 左側快捷邊欄（僅首頁） -->
-    <SideNav />
+    <!-- 左側快捷邊欄（僅首頁；後台編輯器畫布內不顯示） -->
+    <SideNav v-if="!embedded" />
+
+    <!-- 首頁唯一 H1（視覺上由海報承載，供 SEO / 無障礙讀屏；方案 §15.4 勘誤） -->
+    <h1 class="sr-only">旅遊360 灃順集團 — 香港專業旅行社：各地旅行團、高鐵團、廣東短線、景點門票及簽證服務</h1>
+
+    <!-- ===== 後台編輯器畫布：由父頁面（編輯器草稿）解析後推來的區塊即時渲染 ===== -->
+    <EditorSectionCanvas
+      v-if="embedded && hasBlocks"
+      :blocks="canvasBlocks"
+      @reorder-sections="reorderSections"
+      @reorder-tour-items="reorderTourItems"
+      @delete-section="deleteSection"
+    />
+    <template v-else-if="embedded"><!-- 等待父頁面推送首屏草稿 --></template>
 
     <!-- ===== CMS 首頁裝修：按後台設定的區塊與順序渲染 ===== -->
-    <template v-if="cmsConfigured">
-      <template v-for="block in cmsBlocks" :key="block.id">
-        <HeroBanner v-if="block.type === 'banner'" :banners="bannerSlides(block)" />
-
-        <div v-else-if="block.type === 'mobile-service-grid'" class="mobile-only">
-          <MobileServiceGrid :services="serviceItems(block)" />
-        </div>
-
-        <div v-else-if="block.type === 'mobile-promo'" class="mobile-only">
-          <MobileHomePromo :items="promoItems(block)" />
-        </div>
-
-        <TourSection
-          v-else-if="block.type === 'tour-list'"
-          :id="block.anchor || undefined"
-          :title="block.title"
-          :cities="tourData(block).cities"
-          :tours="tourData(block).tours"
-          :more-text="tourData(block).moreText"
-          :more-to="tourData(block).moreLink"
-        />
-
-        <section v-else-if="block.type === 'destinations'" class="section">
-          <div class="container">
-            <div class="section-title">
-              <h2>{{ block.title || '熱門目的地專題' }}</h2>
-              <NuxtLink to="/destination" class="more-link">
-                全部目的地
-                <UIcon name="i-lucide-chevron-right" />
-              </NuxtLink>
-            </div>
-
-            <ul class="home-dest-grid">
-              <li v-for="destination in destinationList(block)" :key="destination.id">
-                <NuxtLink :to="`/destination/${destination.slug}`" class="home-dest-card">
-                  <NuxtImg
-                    class="home-dest-card__img"
-                    :src="destination.image"
-                    :alt="`${destination.name}旅行團`"
-                    width="600"
-                    height="450"
-                    sizes="(max-width: 640px) 45vw, 300px"
-                    loading="lazy"
-                  />
-                  <div class="home-dest-card__body">
-                    <strong class="home-dest-card__name">{{ destination.name }}</strong>
-                    <span class="home-dest-card__tagline">{{ destination.tagline }}</span>
-                  </div>
-                </NuxtLink>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <GuideSection
-          v-else-if="block.type === 'guides'"
-          :id="block.anchor || undefined"
-          class="section-alt"
-          :title="block.title || '出行全攻略'"
-          :guides="guideList(block)"
-        />
-
-        <section v-else-if="block.type === 'why-us'" class="section">
-          <div class="container">
-            <h2 class="why-choose__title">{{ block.title || '為什麼選擇旅遊360' }}</h2>
-            <div class="why-choose__grid">
-              <div class="why-choose__col">
-                <div v-for="item in whyUs(block).left" :key="item.title" class="why-choose__item">
-                  <img class="why-choose__icon" :src="item.icon" :alt="item.title" width="48" height="48">
-                  <h3>{{ item.title }}</h3>
-                  <p>{{ item.text }}</p>
-                </div>
-              </div>
-
-              <NuxtImg
-                v-if="whyUs(block).image"
-                class="why-choose__image"
-                :src="whyUs(block).image"
-                alt=""
-                width="640"
-                height="480"
-                loading="lazy"
-              />
-
-              <div class="why-choose__col">
-                <div v-for="item in whyUs(block).right" :key="item.title" class="why-choose__item">
-                  <img class="why-choose__icon" :src="item.icon" :alt="item.title" width="48" height="48">
-                  <h3>{{ item.title }}</h3>
-                  <p>{{ item.text }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section v-else-if="block.type === 'reviews'" class="section section-alt">
-          <div class="container">
-            <h2 class="home-section__title">{{ block.title || '用戶評價' }}</h2>
-          </div>
-          <div class="reviews__marquee">
-            <UMarquee
-              pause-on-hover
-              :overlay="false"
-              :ui="{ root: '[--gap:--spacing(4)] [--duration:60s]', content: 'w-auto py-1' }"
-            >
-              <UPageCard
-                v-for="(review, index) in reviewCards(block)"
-                :key="index"
-                variant="subtle"
-                :description="review.quote"
-                :ui="{
-                  header: 'mb-3 flex w-full flex-row items-center justify-between gap-3',
-                  description: 'before:content-[open-quote] after:content-[close-quote] line-clamp-4 min-h-[108px]',
-                  footer: 'mt-auto pt-3'
-                }"
-                class="review-card w-80 shrink-0"
-              >
-                <template #header>
-                  <span class="review-card__rating">{{ review.rating }}</span>
-                  <UUser v-bind="review.user" size="sm" :ui="{ name: 'text-xs font-semibold' }" />
-                </template>
-                <template #footer>
-                  <span class="review-card__date">{{ review.date }}</span>
-                </template>
-              </UPageCard>
-            </UMarquee>
-          </div>
-        </section>
-
-        <FaqSection
-          v-else-if="block.type === 'faq'"
-          class="section"
-          :title="block.title || '常見問題'"
-          :groups="faqGroupsOf(block)"
-        />
-      </template>
-    </template>
+    <CmsSections v-else-if="cmsConfigured" :blocks="cmsBlocks" />
 
     <!-- ===== 內建預設首頁（後台尚未設定裝修時）===== -->
     <template v-else>
@@ -160,7 +37,7 @@
       title="廣東短線"
       :cities="shortCities"
       active-city="河源"
-      :tours="shortTours"
+      :tours="guangdongTours"
       more-text='更多"廣東短線"線路'
       more-to="/category?cat=guangdong"
     />
@@ -169,7 +46,7 @@
     <TourSection
       title="中國長線"
       :cities="longCities"
-      :tours="longTours"
+      :tours="chinaLongTours"
       more-text='更多"中國長線"線路'
       more-to="/category?cat=china-long"
     />
@@ -178,7 +55,7 @@
     <TourSection
       title="亞洲系列"
       :cities="asiaCities"
-      :tours="asiaTours"
+      :tours="asiaToursList"
       more-text='更多"亞洲系列"線路'
       more-to="/category?cat=asia"
     />
@@ -201,6 +78,7 @@
                 class="home-dest-card__img"
                 :src="destination.image"
                 :alt="`${destination.name}旅行團`"
+                format="webp"
                 width="600"
                 height="450"
                 sizes="(max-width: 640px) 45vw, 300px"
@@ -226,13 +104,15 @@
         <div class="why-choose__grid">
           <div class="why-choose__col">
             <div v-for="item in benefitsLeft" :key="item.title" class="why-choose__item">
-              <img
+              <NuxtImg
                 class="why-choose__icon"
                 :src="item.icon"
                 :alt="item.title"
+                format="webp"
                 width="48"
                 height="48"
-              >
+                loading="lazy"
+              />
               <h3>{{ item.title }}</h3>
               <p>{{ item.text }}</p>
             </div>
@@ -249,13 +129,15 @@
 
           <div class="why-choose__col">
             <div v-for="item in benefitsRight" :key="item.title" class="why-choose__item">
-              <img
+              <NuxtImg
                 class="why-choose__icon"
                 :src="item.icon"
                 :alt="item.title"
+                format="webp"
                 width="48"
                 height="48"
-              >
+                loading="lazy"
+              />
               <h3>{{ item.title }}</h3>
               <p>{{ item.text }}</p>
             </div>
@@ -307,30 +189,23 @@
 
 <script setup lang="ts">
 import type { UserProps } from '@nuxt/ui'
-import {
-  shortCities, shortTours,
-  longCities, longTours,
-  asiaCities, asiaTours,
-  guides
-} from '~/data/tours'
+import { asiaCities, longCities, shortCities } from '~/data/tours'
 import { faqGroups } from '~/data/faqs'
 import { destinations } from '~/data/destinations'
-import type {
-  ResolvedBannerItem,
-  ResolvedDestinationCard,
-  ResolvedFaqGroup,
-  ResolvedGuideCard,
-  ResolvedHome,
-  ResolvedHomeBlock,
-  ResolvedPromoItem,
-  ResolvedReviewItem,
-  ResolvedServiceItem,
-  ResolvedShortTour,
-  ResolvedWhyUsItem
-} from '~~/server/repositories/home'
+import { DESTINATIONS_MAX_CARDS } from '~~/shared/cms/sections'
+import type { ResolvedHome, ResolvedHomeBlock } from '~~/server/repositories/home'
 
 // 首頁未裝修（回退內建版面）時的 FAQ：優先用 CMS 已發佈的 scope=all 分組
 const { groups: faqList } = useCmsFaq('all', faqGroups)
+
+// 首頁未裝修時「出行全攻略」：優先讀 CMS 已發佈攻略，未初始化時回退內建
+const { guides } = useCmsGuides()
+
+// 首頁未裝修時三段產品列表：優先讀 CMS 已上架產品，未初始化時回退內建目錄（useCmsTours 內建回退）
+const { tours: cmsTours } = useCmsTours()
+const guangdongTours = computed(() => cmsTours.value.filter(tour => tour.category === 'guangdong'))
+const chinaLongTours = computed(() => cmsTours.value.filter(tour => tour.category === 'china-long'))
+const asiaToursList = computed(() => cmsTours.value.filter(tour => tour.category === 'asia'))
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
@@ -340,80 +215,47 @@ const { data: cmsHome } = await useFetch<{ data: ResolvedHome | null }>('/api/pu
   key: 'cms-home',
   query: computed(() => (route.query.preview === '1' ? { preview: '1' } : undefined))
 })
+
+// 後台編輯器畫布（?preview=1 且被 iframe 嵌入）：改由父頁面推來的草稿解析結果渲染，支援選中與拖曳排序。
+// 非預覽 / 非嵌入時 embedded 永遠為 false，前台行為完全不變。
+const EditorSectionCanvas = defineAsyncComponent(
+  () => import('~/components/editor/EditorSectionCanvas.vue')
+)
+const { embedded, blocks: canvasBlocks, hasBlocks, reorderSections, reorderTourItems, deleteSection } =
+  useEditorCanvasHost({ preview: route.query.preview === '1' })
 const cmsBlocks = computed<ResolvedHomeBlock[]>(() => cmsHome.value?.data?.blocks ?? [])
 const cmsConfigured = computed(() => cmsBlocks.value.length > 0)
 
-// ---- CMS 區塊取值（收斂型別，避免模板內斷言）----
-function bannerSlides(block: ResolvedHomeBlock): ResolvedBannerItem[] {
-  const data = block.data as { pc?: ResolvedBannerItem[]; mobile?: ResolvedBannerItem[] }
-  return data.pc?.length ? data.pc : (data.mobile ?? [])
-}
-
-function serviceItems(block: ResolvedHomeBlock): ResolvedServiceItem[] {
-  return (block.data.items as ResolvedServiceItem[] | undefined) ?? []
-}
-
-function promoItems(block: ResolvedHomeBlock): ResolvedPromoItem[] {
-  return (block.data.items as ResolvedPromoItem[] | undefined) ?? []
-}
-
-function tourData(block: ResolvedHomeBlock) {
-  const data = block.data as {
-    cities?: string[]
-    moreText?: string
-    moreLink?: string | null
-    tours?: ResolvedShortTour[]
-  }
-  return {
-    cities: data.cities ?? [],
-    tours: data.tours ?? [],
-    moreText: data.moreText || '查看更多',
-    moreLink: data.moreLink || '/category'
-  }
-}
-
-function destinationList(block: ResolvedHomeBlock): ResolvedDestinationCard[] {
-  return (block.data.list as ResolvedDestinationCard[] | undefined) ?? []
-}
-
-function guideList(block: ResolvedHomeBlock): ResolvedGuideCard[] {
-  return (block.data.list as ResolvedGuideCard[] | undefined) ?? []
-}
-
-function whyUs(block: ResolvedHomeBlock) {
-  const data = block.data as { image?: string; left?: ResolvedWhyUsItem[]; right?: ResolvedWhyUsItem[] }
-  return { image: data.image ?? '', left: data.left ?? [], right: data.right ?? [] }
-}
-
-function reviewCards(block: ResolvedHomeBlock) {
-  const items = (block.data.items as ResolvedReviewItem[] | undefined) ?? []
-  return items.map(item => ({
-    rating: `${item.score}/5分`,
-    user: { name: item.name, ...(item.avatar ? { avatar: { src: item.avatar } } : {}) } as UserProps,
-    quote: item.text,
-    date: item.date
-  }))
-}
-
-function faqGroupsOf(block: ResolvedHomeBlock): ResolvedFaqGroup[] {
-  const group = block.data.group as ResolvedFaqGroup | undefined
-  return group && group.items.length ? [group] : []
-}
-
-// 首頁目的地入口：精選跨分類的熱門目的地（順序固定）
+// 首頁目的地入口：精選跨分類的熱門目的地（順序固定，最多 6 張）
 const homeDestinationSlugs = ['guangzhou', 'shenzhen', 'heyuan', 'huizhou', 'guilin', 'beijing', 'vietnam', 'japan', 'korea']
-const homeDestinations = destinations.filter(destination => homeDestinationSlugs.includes(destination.slug))
+const homeDestinations = destinations
+  .filter(destination => homeDestinationSlugs.includes(destination.slug))
+  .slice(0, DESTINATIONS_MAX_CARDS)
 
-useHead({
+// 牌照號碼與 Logo 由 CMS 全局設定（brand.licenceNo / brand.logo）提供，未填時用預設值
+const { global: cmsGlobal } = useCmsChrome()
+const agencyLicenceNo = computed(() => {
+  const brand = (cmsGlobal.value?.brand ?? {}) as { licenceNo?: string }
+  return brand.licenceNo?.trim() || '354516'
+})
+const agencyLogoPath = computed(() => {
+  const brand = (cmsGlobal.value?.brand ?? {}) as { logo?: string }
+  return brand.logo?.trim() || '/images/travel-360-logo.webp'
+})
+
+useHead(() => ({
   title: '旅遊360 | 首頁 - 世界各地旅行團、高鐵團、廣東短線專家',
   // 首頁結構化資料：網站實體（WebSite）＋旅行社實體（TravelAgency），兩者以 @id 互相引用
   script: [
     {
       type: 'application/ld+json',
-      innerHTML: jsonLdGraph([websiteSchema(siteUrl), travelAgencySchema(siteUrl)])
+      innerHTML: jsonLdGraph([
+        websiteSchema(siteUrl),
+        travelAgencySchema(siteUrl, agencyLicenceNo.value, agencyLogoPath.value)
+      ])
     }
   ]
-})
+}))
 
 // 為什麼選擇旅遊360
 const benefits = [
@@ -481,10 +323,6 @@ const testimonials: { rating: string, user: UserProps, quote: string, date: stri
 </script>
 
 <style scoped>
-.section-alt {
-  background: #fff;
-}
-
 /* 導航錨點：#廣東短線 / #攻略 跳轉時，預留固定頁首的高度避免被遮擋 */
 #guangdong,
 #blog {
@@ -495,175 +333,6 @@ const testimonials: { rating: string, user: UserProps, quote: string, date: stri
   #guangdong,
   #blog {
     scroll-margin-top: calc(var(--header-height-mobile) + 12px);
-  }
-}
-
-.home-section__title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--color-text);
-  margin-bottom: 24px;
-}
-
-/* 熱門目的地專題 */
-.home-dest-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.home-dest-card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-white);
-  overflow: hidden;
-  color: inherit;
-  transition: var(--transition);
-}
-
-.home-dest-card:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-hover);
-  transform: translateY(-3px);
-}
-
-.home-dest-card__img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  background: #eef1f5;
-  transition: transform 0.4s ease;
-}
-
-.home-dest-card:hover .home-dest-card__img {
-  transform: scale(1.05);
-}
-
-.home-dest-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px 18px 18px;
-}
-
-.home-dest-card__name {
-  font-size: 1.0625rem;
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.home-dest-card__tagline {
-  font-size: 0.8125rem;
-  line-height: 1.7;
-  color: var(--color-text-light);
-}
-
-@media (max-width: 1024px) {
-  .home-dest-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .home-dest-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-}
-
-/* 為什麼選擇旅遊360 */
-.why-choose__title {
-  text-align: center;
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--color-text);
-  margin-bottom: 48px;
-}
-
-.why-choose__title span {
-  color: var(--color-primary);
-}
-
-/* 左邊兩個、中間插圖、右邊兩個 */
-.why-choose__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0 clamp(24px, 4vw, 72px);
-}
-
-.why-choose__col {
-  display: flex;
-  flex-direction: column;
-  gap: 36px;
-}
-
-.why-choose__image {
-  width: 18rem;
-  max-width: 100%;
-  height: auto;
-  justify-self: center;
-}
-
-.why-choose__icon {
-  width: 2.4rem;
-  height: 2.4rem;
-  object-fit: contain;
-  margin-bottom: 12px;
-}
-
-.why-choose__item h3 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--color-text);
-  margin-bottom: 8px;
-}
-
-.why-choose__item p {
-  font-size: 0.9375rem;
-  color: var(--color-text-light);
-  line-height: 1.7;
-}
-
-/* 用戶評價：單行無縫橫向滾動 */
-.reviews__marquee {
-  padding: 4px 0;
-}
-
-.review-card__rating {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.review-card__date {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-}
-
-@media (max-width: 1024px) {
-  .why-choose__grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 36px;
-  }
-
-  .why-choose__image {
-    width: 15rem;
-  }
-}
-
-@media (max-width: 640px) {
-  .review-card {
-    width: 16rem;
   }
 }
 </style>

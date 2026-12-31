@@ -19,14 +19,15 @@ useHead({ title: '建設中 | 旅遊360 CMS' })
 const READY = [
   { label: '內容工作台', to: '/admin' },
   { label: '媒體庫', to: '/admin/media' },
-  { label: '首頁裝修', to: '/admin/decor/home' },
-  { label: '首頁 Banner', to: '/admin/decor/banners' },
+  { label: '首頁', to: '/admin/decor/home' },
   { label: '全局設定', to: '/admin/decor/global' },
   { label: '導航菜單', to: '/admin/decor/nav' },
   { label: '頁腳', to: '/admin/decor/footer' },
   { label: '頁面管理', to: '/admin/content/pages' },
   { label: '常見問題', to: '/admin/content/faq-groups' },
   { label: '分行管理', to: '/admin/content/branches' },
+  { label: '目的地專題', to: '/admin/content/destinations' },
+  { label: '旅遊攻略', to: '/admin/content/guides' },
   { label: 'Sitemap 與 301', to: '/admin/system/redirects' }
 ]
 </script>
@@ -34,10 +35,7 @@ const READY = [
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">模組建設中</h1>
-        <p class="cms-page-sub">此功能將在後續階段開發，敬請期待。</p>
-      </div>
+      <h1 class="cms-page-title">模組建設中</h1>
     </div>
 
     <div class="cms-card">

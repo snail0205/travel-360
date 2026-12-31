@@ -4,6 +4,8 @@
  * 数据存在 cms_modules.key='global'：草稿与已发布快照分离；
  * 「儲存草稿」只改 draft，「發佈」才前台生效（并失效 global 缓存标签）。
  */
+import CategoryMappings from '~/components/admin/CategoryMappings.vue'
+
 definePageMeta({ layout: 'admin' })
 useHead({ title: '全局設定 | 旅遊360 CMS' })
 
@@ -29,7 +31,24 @@ interface Social {
 }
 
 interface GlobalDoc {
-  brand: { name: string; legalName: string; email: string; copyright: string; logo: string }
+  brand: {
+    name: string
+    legalName: string
+    email: string
+    copyright: string
+    /** 桌面版（頁首）Logo 路徑 */
+    logo: string
+    /** 桌面版 Logo 替代文字（alt），設定 Logo 後必填 */
+    logoAlt: string
+    /** 頁腳版 Logo 路徑（留空沿用桌面版） */
+    footerLogo: string
+    /** 頁腳版 Logo 替代文字（alt），設定頁腳版 Logo 後必填 */
+    footerLogoAlt: string
+    /** 旅行代理商牌照號碼：頁尾與結構化資料單獨使用，不混在版權文案裡（需求文檔 §7.2） */
+    licenceNo: string
+    /** 站點圖標（favicon）路徑 */
+    favicon: string
+  }
   contacts: Contact[]
   social: Social[]
   seoDefaults: { title: string; description: string }
@@ -54,7 +73,18 @@ interface FieldIssue {
 
 function emptyDoc(): GlobalDoc {
   return {
-    brand: { name: '', legalName: '', email: '', copyright: '', logo: '' },
+    brand: {
+      name: '',
+      legalName: '',
+      email: '',
+      copyright: '',
+      logo: '',
+      logoAlt: '',
+      footerLogo: '',
+      footerLogoAlt: '',
+      licenceNo: '',
+      favicon: ''
+    },
     contacts: [],
     social: [],
     seoDefaults: { title: '', description: '' },
@@ -280,17 +310,11 @@ onMounted(load)
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">全局設定</h1>
-        <p class="cms-page-sub">
-          品牌、聯繫方式、社交連結與默認 SEO，套用到全站頁頭、頁尾、浮動按鈕與結構化資料。
-        </p>
-      </div>
+      <h1 class="cms-page-title">全局設定</h1>
       <div class="status">
         <span class="cms-badge" :class="isPublished ? 'cms-badge--published' : 'cms-badge--draft'">
           {{ isPublished ? '已發佈' : '未發佈' }}
         </span>
-        <span class="cms-badge cms-badge--muted">v{{ version }}</span>
         <span v-if="dirty" class="dirty">有未儲存的修改</span>
       </div>
     </div>
@@ -308,6 +332,12 @@ onMounted(load)
       </div>
       <div v-if="successMessage" class="cms-alert cms-alert--ok">{{ successMessage }}</div>
 
+      <nav class="global-anchor-nav" aria-label="全域設定分區">
+        <a class="global-anchor" href="#basics">基本設定</a>
+        <a class="global-anchor" href="#mappings">分類映射與標籤</a>
+      </nav>
+
+      <div id="basics" class="global-basics">
       <div class="cms-card">
         <div class="action-bar">
           <button class="cms-btn cms-btn--primary" :disabled="busy || !dirty" @click="saveDraft()">
@@ -319,6 +349,8 @@ onMounted(load)
           <button class="cms-btn cms-btn--danger" :disabled="busy || !isPublished" @click="retract">
             撤回
           </button>
+          <VersionHistory api-base="/api/admin/modules/global" :dirty="dirty" @rolled-back="load" />
+          <SchedulePublish api-base="/api/admin/modules/global" :dirty="dirty" :before-schedule="() => saveDraft(false)" />
           <span class="meta">上次發佈：{{ fmtTime(publishedAt) }}　·　最近儲存：{{ fmtTime(updatedAt) }}</span>
         </div>
       </div>
@@ -341,14 +373,72 @@ onMounted(load)
             <input v-model="form.brand.email" class="cms-input" type="email" maxlength="120" />
           </div>
           <div class="cms-col cms-field">
-            <label class="cms-label">Logo 路徑</label>
-            <input v-model="form.brand.logo" class="cms-input" type="text" maxlength="255" />
-            <div class="cms-hint">例如 /images/travel-360-logo.webp</div>
+            <label class="cms-label">站點圖標（Favicon）路徑</label>
+            <input v-model="form.brand.favicon" class="cms-input" type="text" maxlength="255" placeholder="/favicon.ico" />
+            <div class="cms-hint">留空時沿用預設 /favicon.ico。</div>
           </div>
         </div>
-        <div class="cms-field">
-          <label class="cms-label">版權文案</label>
-          <input v-model="form.brand.copyright" class="cms-input" type="text" maxlength="120" />
+
+        <div class="cms-row">
+          <div class="cms-col cms-field">
+            <label class="cms-label">桌面版 Logo（頁首）路徑</label>
+            <input
+              v-model="form.brand.logo"
+              class="cms-input"
+              type="text"
+              maxlength="255"
+              placeholder="/images/travel-360-logo.webp"
+            />
+            <div class="cms-hint">可從媒體庫複製路徑貼上；留空時沿用預設 Logo。</div>
+          </div>
+          <div class="cms-col cms-field">
+            <label class="cms-label">桌面版 Logo 替代文字（alt）<span class="req">*</span></label>
+            <input
+              v-model="form.brand.logoAlt"
+              class="cms-input"
+              type="text"
+              maxlength="120"
+              placeholder="如 旅遊360 Travel 360 · 灃順集團"
+            />
+            <div class="cms-hint">設定 Logo 後必填，用於讀屏與 SEO；未填不能發佈。</div>
+          </div>
+        </div>
+
+        <div class="cms-row">
+          <div class="cms-col cms-field">
+            <label class="cms-label">頁腳版 Logo 路徑</label>
+            <input
+              v-model="form.brand.footerLogo"
+              class="cms-input"
+              type="text"
+              maxlength="255"
+              placeholder="留空沿用桌面版 Logo"
+            />
+            <div class="cms-hint">頁腳可單獨使用另一版本（如橫版／反白版）；留空沿用桌面版。</div>
+          </div>
+          <div class="cms-col cms-field">
+            <label class="cms-label">頁腳版 Logo 替代文字（alt）</label>
+            <input
+              v-model="form.brand.footerLogoAlt"
+              class="cms-input"
+              type="text"
+              maxlength="120"
+              placeholder="設定頁腳版 Logo 後必填"
+            />
+            <div class="cms-hint">設定頁腳版 Logo 後必填，用於讀屏與 SEO。</div>
+          </div>
+        </div>
+
+        <div class="cms-row">
+          <div class="cms-col cms-field">
+            <label class="cms-label">旅行代理商牌照號碼</label>
+            <input v-model="form.brand.licenceNo" class="cms-input" type="text" maxlength="40" placeholder="如 354516" />
+            <div class="cms-hint">頁尾與結構化資料（JSON-LD）單獨引用，不混在版權文案裡。</div>
+          </div>
+          <div class="cms-col cms-field">
+            <label class="cms-label">版權文案</label>
+            <input v-model="form.brand.copyright" class="cms-input" type="text" maxlength="120" />
+          </div>
         </div>
       </div>
 
@@ -475,6 +565,15 @@ onMounted(load)
           <textarea v-model="form.guideAuthor.bio" class="cms-textarea" maxlength="200" />
         </div>
       </div>
+      </div>
+
+      <section id="mappings" class="global-mappings">
+        <div class="global-mappings-head">
+          <h2 class="cms-card-title">分類映射與標籤</h2>
+          <p class="cms-hint">以下映射與標籤為字典／系統配置，儲存後即時生效（不走草稿與發佈流程）。</p>
+        </div>
+        <CategoryMappings />
+      </section>
     </template>
   </div>
 </template>
@@ -485,6 +584,11 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   font-size: 13px;
+}
+
+.req {
+  margin-left: 2px;
+  color: #dc2626;
 }
 
 .dirty {
@@ -520,6 +624,55 @@ onMounted(load)
 
 .cms-col.wide {
   flex: 2;
+}
+
+.global-anchor-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.global-anchor {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cms-ink-soft);
+  text-decoration: none;
+  background: #fff;
+  border: 1px solid var(--cms-line);
+  border-radius: 999px;
+  transition: var(--cms-transition);
+}
+
+.global-anchor:hover {
+  color: var(--cms-brand-deep);
+  border-color: var(--cms-brand);
+  background: var(--cms-brand-soft);
+}
+
+#basics,
+#mappings {
+  scroll-margin-top: 82px;
+}
+
+.global-mappings {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--cms-line);
+}
+
+.global-mappings-head {
+  margin-bottom: 14px;
+}
+
+.global-mappings-head .cms-card-title {
+  margin-bottom: 4px;
+  font-size: 15px;
 }
 
 .cms-col.end {

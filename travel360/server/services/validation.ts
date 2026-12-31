@@ -19,6 +19,8 @@ import { isRichTextEmpty } from './richtext'
 import { PAGE_CODES } from '../../shared/cms/pages'
 import { isFaqScope } from '../../shared/cms/faqs'
 import { branchPhoneDigits, isValidHkPhone } from '../../shared/cms/branches'
+import { isDestinationCategory } from '../../shared/cms/destinations'
+import { SECTION_TYPES, SECTION_DEVICES, faqGroupIdsOf } from '../../shared/cms/sections'
 
 export interface ValidationIssue {
   level: 'error' | 'warning'
@@ -54,6 +56,26 @@ function nonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0
 }
 
+/** 素材庫上傳後的 storageKey（resolveAsset 會補成 /media/…） */
+const UPLOAD_KEY_RE = /^\d{4}\/\d{2}\/[A-Za-z0-9-]+\.[A-Za-z0-9]+$/
+/** 透過 /media/** 路由取用上傳檔案時的完整路徑 */
+const MEDIA_URL_RE = /^\/media\/\d{4}\/\d{2}\/[A-Za-z0-9-]+\.[A-Za-z0-9]+$/
+
+/**
+ * 圖片引用是否指得到實際檔案。
+ *
+ * 前台用 resolveAsset 解析：/media/** 只服務上傳素材的 uuid 鍵（server/routes/media),
+ * 中文檔名或裸檔名（foo.jpg）會被拼成 /media/foo.jpg 而 404；
+ * 站內靜態（/images/**）只認 ASCII 檔名，中文會被 percent-encode 而找不到實體檔案。
+ */
+function isUsableImageRef(value: string): boolean {
+  const v = value.trim()
+  if (/^https?:\/\//i.test(v) || /^data:image\//i.test(v)) return true
+  if (UPLOAD_KEY_RE.test(v)) return true
+  if (v.startsWith('/media/')) return MEDIA_URL_RE.test(v)
+  return /^\/[\x21-\x7E]+$/.test(v)
+}
+
 /**
  * 基础规则：slug 格式 + 保留路由（只在文档里出现 slug 字段时校验）。
  * exemptReserved：pages 實體的對外路徑（about-us/privacy/terms）本身即為保留路徑，
@@ -73,48 +95,84 @@ function validateSlug(doc: Record<string, unknown>, issues: ValidationIssue[], e
   }
 }
 
+/** 頁面區塊（模板 blocks）：逐塊校驗必填內容，空區塊不阻斷但至少需要一個有內容的區塊 */
+function validatePageBlocks(raw: unknown, issues: ValidationIssue[]): void {
+  const blocks = Array.isArray(raw) ? raw : []
+  if (!blocks.length) {
+    issues.push({ level: 'error', field: 'blocks', message: '至少需要一個內容區塊' })
+    return
+  }
+  let filled = 0
+  blocks.forEach((item, index) => {
+    const block = (item ?? {}) as Record<string, unknown>
+    const field = `blocks[${index}]`
+    const type = String(block.type ?? '')
+    switch (type) {
+      case 'heading':
+        if (!nonEmptyString(block.text)) {
+          issues.push({ level: 'error', field: `${field}.text`, message: '標題內容不能為空' })
+        } else filled += 1
+        break
+      case 'paragraph':
+      case 'quote':
+        if (isRichTextEmpty(block.html)) {
+          issues.push({ level: 'error', field: `${field}.html`, message: '文字內容不能為空' })
+        } else filled += 1
+        break
+      case 'list': {
+        const items = Array.isArray(block.items) ? block.items : []
+        if (!items.some(v => nonEmptyString(v))) {
+          issues.push({ level: 'error', field: `${field}.items`, message: '列表至少需要一項內容' })
+        } else filled += 1
+        break
+      }
+      case 'image':
+        if (!nonEmptyString(block.url)) {
+          issues.push({ level: 'error', field: `${field}.url`, message: '圖片必須從素材庫選擇或填寫路徑' })
+        } else filled += 1
+        break
+      case 'buttons': {
+        const items = Array.isArray(block.items) ? block.items : []
+        const usable = items.filter((row) => {
+          const r = (row ?? {}) as Record<string, unknown>
+          return nonEmptyString(r.label) && nonEmptyString(r.to)
+        })
+        if (!usable.length) {
+          issues.push({ level: 'error', field: `${field}.items`, message: '按鈕組至少需要一個有文字與連結的按鈕' })
+        } else filled += 1
+        break
+      }
+      case 'separator':
+        filled += 1
+        break
+      case 'spacer':
+        filled += 1
+        break
+      default:
+        issues.push({ level: 'error', field: `${field}.type`, message: `未知的區塊類型「${type || '空'}」` })
+    }
+  })
+  if (filled === 0) {
+    issues.push({ level: 'warning', field: 'blocks', message: '頁面目前沒有有效內容，前台只會顯示標題區' })
+  }
+}
+
 const BASE_VALIDATORS: Record<EntityType, (doc: Record<string, unknown>, issues: ValidationIssue[]) => void> = {
   pages(doc, issues) {
     if (!nonEmptyString(doc.title)) issues.push({ level: 'error', field: 'title', message: '標題不能為空' })
     if (!nonEmptyString(doc.code)) issues.push({ level: 'error', field: 'code', message: '缺少頁面代碼（code）' })
-    const template = String(doc.template ?? '')
-    if (!['about', 'legal'].includes(template)) {
-      issues.push({ level: 'error', field: 'template', message: '模板必須是 about 或 legal' })
+    if (String(doc.template ?? '') !== 'blocks') {
+      issues.push({ level: 'error', field: 'template', message: '頁面模板已統一為區塊編輯器（blocks）' })
       return
     }
-
-    if (template === 'legal') {
-      // 法務頁：更新日期必須由運營顯式填寫（不自動取當前日期），且至少一個有效章節
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(doc.updateDate ?? ''))) {
-        issues.push({ level: 'error', field: 'updateDate', message: '「最後更新」日期必須填寫，格式為 YYYY-MM-DD' })
-      }
-      const sections = doc.sections
-      if (!Array.isArray(sections) || sections.length === 0) {
-        issues.push({ level: 'error', field: 'sections', message: '至少需要一個章節' })
-        return
-      }
-      sections.forEach((raw, index) => {
-        const section = (raw ?? {}) as Record<string, unknown>
-        if (!nonEmptyString(section.heading)) {
-          issues.push({ level: 'error', field: `sections[${index}].heading`, message: '章節標題不能為空' })
-        }
-        if (isRichTextEmpty(section.html)) {
-          issues.push({ level: 'error', field: `sections[${index}].html`, message: '章節正文不能為空' })
-        }
-      })
-    } else if (template === 'about') {
-      const hero = (doc.hero ?? {}) as Record<string, unknown>
-      if (!nonEmptyString(hero.title)) {
-        issues.push({ level: 'error', field: 'hero.title', message: '首屏標題不能為空' })
-      }
-      if (!nonEmptyString(hero.lead)) {
-        issues.push({ level: 'warning', field: 'hero.lead', message: '首屏引導文案為空，前台會顯示預設文案' })
-      }
-    }
+    validatePageBlocks(doc.blocks, issues)
   },
   destinations(doc, issues) {
     if (!nonEmptyString(doc.name)) issues.push({ level: 'error', field: 'name', message: '目的地名稱不能為空' })
     if (!nonEmptyString(doc.image)) issues.push({ level: 'error', field: 'image', message: '封面圖不能為空' })
+    if (!nonEmptyString(doc.category) || !isDestinationCategory(doc.category)) {
+      issues.push({ level: 'error', field: 'category', message: '分類必須是 guangdong / china-long / asia / long-haul' })
+    }
     // 没有任何关联团号时只警告：允许先发布专题页，等产品上架后再补
     const extra = Array.isArray(doc.extraTourIds) ? doc.extraTourIds.length : 0
     const catalog = doc.catalogDestination
@@ -127,12 +185,64 @@ const BASE_VALIDATORS: Record<EntityType, (doc: Record<string, unknown>, issues:
     if (!nonEmptyString(doc.title)) issues.push({ level: 'error', field: 'title', message: '標題不能為空' })
     if (!nonEmptyString(doc.summary)) issues.push({ level: 'error', field: 'summary', message: '摘要不能為空' })
     if (!nonEmptyString(doc.imageUrl)) issues.push({ level: 'error', field: 'imageUrl', message: '封面圖不能為空' })
+    if (typeof doc.publishedDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(doc.publishedDate)) {
+      issues.push({ level: 'error', field: 'publishedDate', message: '發佈日期必須填寫，格式為 YYYY-MM-DD' })
+    }
     if (!Array.isArray(doc.sections) || doc.sections.length === 0) {
       issues.push({ level: 'error', field: 'sections', message: '至少需要一個章節' })
+      return
     }
-    if (typeof doc.publishedDate === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(doc.publishedDate)) {
-      issues.push({ level: 'error', field: 'publishedDate', message: '發佈日期格式必須為 YYYY-MM-DD' })
-    }
+    // 章節 → 區塊結構校驗（方案 §7.5）：區塊型別合法、必填內容不缺、表格每行列數一致
+    doc.sections.forEach((rawSection, si) => {
+      const section = (rawSection ?? {}) as Record<string, unknown>
+      if (!nonEmptyString(section.heading)) {
+        issues.push({ level: 'error', field: `sections[${si}].heading`, message: '章節標題不能為空' })
+      }
+      const blocks = Array.isArray(section.blocks) ? section.blocks : []
+      if (!blocks.length) {
+        issues.push({ level: 'error', field: `sections[${si}].blocks`, message: '章節至少需要一個內容區塊' })
+      }
+      blocks.forEach((rawBlock, bi) => {
+        const block = (rawBlock ?? {}) as Record<string, unknown>
+        const field = `sections[${si}].blocks[${bi}]`
+        const type = String(block.type ?? '')
+        if (!['p', 'ul', 'img', 'table', 'source'].includes(type)) {
+          issues.push({ level: 'error', field: `${field}.type`, message: `未知的區塊型別「${type || '空'}」` })
+          return
+        }
+        if (type === 'p' && !nonEmptyString(block.text)) {
+          issues.push({ level: 'error', field: `${field}.text`, message: '段落內容不能為空' })
+        } else if (type === 'ul') {
+          const items = Array.isArray(block.items) ? block.items : []
+          if (!items.some(v => nonEmptyString(v))) {
+            issues.push({ level: 'error', field: `${field}.items`, message: '要點列表至少需要一項內容' })
+          }
+        } else if (type === 'img') {
+          if (!nonEmptyString(block.url)) {
+            issues.push({ level: 'error', field: `${field}.url`, message: '圖片必須從素材庫選擇或填寫路徑' })
+          }
+        } else if (type === 'source') {
+          if (!nonEmptyString(block.text)) {
+            issues.push({ level: 'error', field: `${field}.text`, message: '資料來源不能為空' })
+          }
+        } else if (type === 'table') {
+          const headers = Array.isArray(block.headers) ? block.headers : []
+          if (!headers.length || !headers.every(h => nonEmptyString(h))) {
+            issues.push({ level: 'error', field: `${field}.headers`, message: '表格表頭不能為空' })
+          }
+          const rows = Array.isArray(block.rows) ? block.rows : []
+          rows.forEach((row, ri) => {
+            if (!Array.isArray(row) || row.length !== headers.length) {
+              issues.push({
+                level: 'error',
+                field: `${field}.rows[${ri}]`,
+                message: `表格第 ${ri + 1} 行的列數必須與表頭一致（${headers.length} 列）`
+              })
+            }
+          })
+        }
+      })
+    })
   },
   'faq-groups'(doc, issues) {
     if (nonEmptyString(doc.scope) && !isFaqScope(doc.scope)) {
@@ -179,7 +289,15 @@ const BASE_VALIDATORS: Record<EntityType, (doc: Record<string, unknown>, issues:
   },
   banners(doc, issues) {
     if (!nonEmptyString(doc.title)) issues.push({ level: 'error', field: 'title', message: '標題不能為空' })
-    if (!nonEmptyString(doc.image)) issues.push({ level: 'error', field: 'image', message: '圖片不能為空' })
+    if (!nonEmptyString(doc.image)) {
+      issues.push({ level: 'error', field: 'image', message: '圖片不能為空' })
+    } else if (!isUsableImageRef(doc.image.trim())) {
+      issues.push({
+        level: 'error',
+        field: 'image',
+        message: '圖片路徑無效：請從素材庫選擇圖片，或填 /images/… 站內路徑（檔名僅限英文數字）；中文檔名或裸檔名無法取到檔案'
+      })
+    }
     const start = typeof doc.startAt === 'string' && doc.startAt ? new Date(doc.startAt) : null
     const end = typeof doc.endAt === 'string' && doc.endAt ? new Date(doc.endAt) : null
     if (start && Number.isNaN(start.getTime())) issues.push({ level: 'error', field: 'startAt', message: '開始時間格式不正確' })
@@ -204,6 +322,18 @@ function validateGlobal(doc: Record<string, unknown>, issues: ValidationIssue[])
   const brand = (doc.brand ?? {}) as Record<string, unknown>
   if (!nonEmptyString(brand.name)) {
     issues.push({ level: 'error', field: 'brand.name', message: '品牌名稱不能為空' })
+  }
+
+  // Logo 的替代文字（alt）必填（需求文檔 §7.2）：只要設定了圖片路徑，就必須有 alt
+  const brandLogo = typeof brand.logo === 'string' ? brand.logo.trim() : ''
+  const brandLogoAlt = typeof brand.logoAlt === 'string' ? brand.logoAlt.trim() : ''
+  if (brandLogo && !brandLogoAlt) {
+    issues.push({ level: 'error', field: 'brand.logoAlt', message: '已設定桌面版 Logo 時必須填寫替代文字（alt）' })
+  }
+  const footerLogo = typeof brand.footerLogo === 'string' ? brand.footerLogo.trim() : ''
+  const footerLogoAlt = typeof brand.footerLogoAlt === 'string' ? brand.footerLogoAlt.trim() : ''
+  if (footerLogo && !footerLogoAlt) {
+    issues.push({ level: 'error', field: 'brand.footerLogoAlt', message: '已設定頁腳版 Logo 時必須填寫替代文字（alt）' })
   }
 
   if (Array.isArray(doc.contacts)) {
@@ -232,6 +362,14 @@ function validateGlobal(doc: Record<string, unknown>, issues: ValidationIssue[])
         issues.push({ level: 'error', field: `social[${index}].url`, message: '社交連結必須以 http:// 或 https:// 開頭' })
       }
     })
+  }
+
+  // 默認分享圖（seoDefaults.ogImage）僅接受 http(s) 或站內路徑（/ 開頭），
+  // 拒絕 javascript: / data: 等可被注入的協議（需求文檔 §6.2）。
+  const seo = (doc.seoDefaults ?? {}) as Record<string, unknown>
+  const ogImage = typeof seo.ogImage === 'string' ? seo.ogImage.trim() : ''
+  if (ogImage && !/^(https?:\/\/|\/)/i.test(ogImage)) {
+    issues.push({ level: 'error', field: 'seoDefaults.ogImage', message: '默認分享圖必須以 http://、https:// 或 / 開頭' })
   }
 }
 
@@ -270,6 +408,63 @@ function validateNav(doc: Record<string, unknown>, issues: ValidationIssue[]): v
   })
 }
 
+/** 站內搜索（module:search，需求文檔 §12 P1）：範圍、頁碼大小、同義詞 */
+function validateSearch(doc: Record<string, unknown>, issues: ValidationIssue[]): void {
+  const scopes = doc.scopes
+  if (!Array.isArray(scopes) || scopes.length === 0) {
+    issues.push({ level: 'error', field: 'scopes', message: '至少需要一個搜索範圍' })
+  } else {
+    const enabled = scopes.filter(s => s && typeof s === 'object' && !Array.isArray(s) && (s as Record<string, unknown>).enabled !== false)
+    if (enabled.length === 0) {
+      issues.push({ level: 'error', field: 'scopes', message: '至少需要啟用一個搜索範圍' })
+    }
+    scopes.forEach((raw, index) => {
+      const row = (raw ?? {}) as Record<string, unknown>
+      if (row.weight !== undefined && (typeof row.weight !== 'number' || !Number.isFinite(row.weight))) {
+        issues.push({ level: 'error', field: `scopes[${index}].weight`, message: '排序權重必須是數字' })
+      }
+    })
+  }
+
+  const pageSize = doc.pageSize
+  if (typeof pageSize !== 'number' || !Number.isFinite(pageSize) || pageSize < 1 || pageSize > 50) {
+    issues.push({ level: 'error', field: 'pageSize', message: '每頁結果數必須是 1–50 之間的數字' })
+  }
+
+  if (Array.isArray(doc.synonyms)) {
+    doc.synonyms.forEach((raw, index) => {
+      const row = (raw ?? {}) as Record<string, unknown>
+      if (!nonEmptyString(row.term)) {
+        issues.push({ level: 'error', field: `synonyms[${index}].term`, message: '同義詞的觸發詞不能為空' })
+      }
+    })
+  }
+}
+
+/** SEO / GEO 工作台（module:seo）：只做基礎型別與協議校驗，避免阻止正常配置發佈 */
+function validateSeo(doc: Record<string, unknown>, issues: ValidationIssue[]): void {
+  const basics = (doc.basics ?? {}) as Record<string, unknown>
+  if (typeof basics.titleTemplate === 'string' && !basics.titleTemplate.includes('%%title%%')) {
+    issues.push({ level: 'warning', field: 'basics.titleTemplate', message: '標題模板未包含 %%title%%，內頁標題可能無法按預期組合' })
+  }
+
+  const schema = (doc.schema ?? {}) as Record<string, unknown>
+  const ogImage = typeof schema.ogImage === 'string' ? schema.ogImage.trim() : ''
+  if (ogImage && !/^(https?:\/\/|\/)/i.test(ogImage)) {
+    issues.push({ level: 'error', field: 'schema.ogImage', message: '默認分享封面必須以 http://、https:// 或 / 開頭' })
+  }
+
+  const crawling = (doc.crawling ?? {}) as Record<string, unknown>
+  if (Array.isArray(crawling.bots)) {
+    crawling.bots.forEach((item, index) => {
+      const row = (item ?? {}) as Record<string, unknown>
+      if (!['all', 'guides', 'disallow'].includes(String(row.policy))) {
+        issues.push({ level: 'error', field: `crawling.bots[${index}].policy`, message: '爬蟲訪問策略不正確' })
+      }
+    })
+  }
+}
+
 /** 頁腳（module:footer）：分組 + 連結 */
 function validateFooter(doc: Record<string, unknown>, issues: ValidationIssue[]): void {
   const groups = doc.groups
@@ -291,22 +486,15 @@ function validateFooter(doc: Record<string, unknown>, issues: ValidationIssue[])
 }
 
 // ---------------------------------------------------------------------------
-// 首頁裝修（module:home）：9 類區塊 schema + 引用查庫校驗
+// 首頁區塊（module:home）：區塊 schema + 引用查庫校驗
+//
+// 區塊類型 / 裝置一律以 shared/cms/sections.ts 為單一權威，避免硬編碼漂移。
 // ---------------------------------------------------------------------------
 
-/** 9 類區塊類型，與前台組件一一對應（見方案 §4.3 / §7.1） */
-const HOME_BLOCK_TYPES = new Set([
-  'banner',
-  'tour-list',
-  'destinations',
-  'guides',
-  'why-us',
-  'reviews',
-  'faq',
-  'mobile-service-grid',
-  'mobile-promo'
-])
-const HOME_DEVICES = new Set(['all', 'pc', 'h5'])
+/** 可用的區塊類型集合（與前台組件一一對應） */
+const SECTION_TYPE_SET = new Set<string>(SECTION_TYPES.map(t => t.type))
+/** 可用的裝置值集合（all / pc / h5） */
+const SECTION_DEVICE_SET = new Set<string>(SECTION_DEVICES.map(d => d.value))
 
 function asConfig(block: Record<string, unknown>): Record<string, unknown> {
   const c = block.config
@@ -348,6 +536,15 @@ function validateBlockConfig(
       issues.push({ level: 'error', field: `${field}.config.tourIds`, message: '手動模式下至少需要一個團號' })
     }
     checkNum(c.limit, 'limit', '顯示數量')
+    // 手動模式：解析時會 slice(0, limit)，故 limit 不得小於團號數量，否則尾端卡片會被截掉
+    const manualCount = asStringArray(c.tourIds).length
+    if (mode === 'manual' && typeof c.limit === 'number' && c.limit < manualCount) {
+      issues.push({
+        level: 'error',
+        field: `${field}.config.limit`,
+        message: `手動模式下顯示數量（${c.limit}）不得小於團號數量（${manualCount}）`
+      })
+    }
   } else if (type === 'destinations') {
     checkArr(c.destinationIds, 'destinationIds', '目的地')
     checkNum(c.limit, 'limit', '顯示數量')
@@ -374,8 +571,8 @@ function validateBlockConfig(
       if (!nonEmptyString(row.text)) issues.push({ level: 'error', field: `${field}.config.items[${i}].text`, message: '評價內容不能為空' })
     })
   } else if (type === 'faq') {
-    if (!nonEmptyString(c.groupId)) {
-      issues.push({ level: 'error', field: `${field}.config.groupId`, message: '請選擇要顯示的 FAQ 分組' })
+    if (!faqGroupIdsOf(c).length) {
+      issues.push({ level: 'error', field: `${field}.config.groupIds`, message: '請選擇要顯示的 FAQ 分組' })
     }
     checkNum(c.limit, 'limit', '顯示數量')
   } else if (type === 'mobile-service-grid') {
@@ -385,11 +582,11 @@ function validateBlockConfig(
   }
 }
 
-/** 首頁區塊結構（module:home）：類型枚舉、id 唯一、device、config 型別 */
-function validateHome(doc: Record<string, unknown>, issues: ValidationIssue[]): void {
+/** 通用區塊結構校驗（module:home）：類型枚舉、id 唯一、device、config 型別 */
+function validateSectionDoc(doc: Record<string, unknown>, issues: ValidationIssue[]): void {
   const blocks = doc.blocks
   if (!Array.isArray(blocks)) {
-    issues.push({ level: 'error', field: 'blocks', message: '首頁區塊（blocks）必須是陣列' })
+    issues.push({ level: 'error', field: 'blocks', message: '頁面區塊（blocks）必須是陣列' })
     return
   }
   const seen = new Set<string>()
@@ -397,7 +594,7 @@ function validateHome(doc: Record<string, unknown>, issues: ValidationIssue[]): 
     const block = (raw ?? {}) as Record<string, unknown>
     const field = `blocks[${index}]`
     const type = String(block.type ?? '')
-    if (!HOME_BLOCK_TYPES.has(type)) {
+    if (!SECTION_TYPE_SET.has(type)) {
       issues.push({ level: 'error', field: `${field}.type`, message: `未知的區塊類型「${type || '空'}」` })
       return
     }
@@ -413,7 +610,7 @@ function validateHome(doc: Record<string, unknown>, issues: ValidationIssue[]): 
       seen.add(id)
     }
     const device = String(block.device ?? 'all')
-    if (!HOME_DEVICES.has(device)) {
+    if (!SECTION_DEVICE_SET.has(device)) {
       issues.push({ level: 'error', field: `${field}.device`, message: 'device 只能是 all、pc 或 h5' })
     }
     // 停用的區塊不檢查 config
@@ -422,8 +619,8 @@ function validateHome(doc: Record<string, unknown>, issues: ValidationIssue[]): 
   })
 }
 
-/** 首頁區塊引用校驗（查庫）：引用對象必須存在且已發佈，手動團號必須可上架 */
-const validateHomeRefs: Validator = async (doc) => {
+/** 通用區塊引用校驗（查庫）：引用對象必須存在且已發佈，手動團號必須可上架 */
+const validateSectionRefs: Validator = async (doc) => {
   const issues: ValidationIssue[] = []
   const blocks = Array.isArray(doc.blocks) ? (doc.blocks as Record<string, unknown>[]) : []
   const enabled = blocks.filter(b => b && typeof b === 'object' && b.enabled !== false)
@@ -450,11 +647,8 @@ const validateHomeRefs: Validator = async (doc) => {
     })
   }
 
-  // FAQ 分組引用
-  const faqGroupIds = enabled
-    .filter(b => b.type === 'faq')
-    .map(b => asConfig(b).groupId)
-    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+  // FAQ 分組引用（可多選；舊資料的單一 groupId 由 faqGroupIdsOf 兼容）
+  const faqGroupIds = enabled.filter(b => b.type === 'faq').flatMap(b => faqGroupIdsOf(asConfig(b)))
   if (faqGroupIds.length) {
     const rows = await db.select({ id: faqGroups.id, status: faqGroups.status }).from(faqGroups).where(inArray(faqGroups.id, faqGroupIds))
     const published = new Set(rows.filter(r => r.status === 'published').map(r => r.id))
@@ -496,14 +690,41 @@ const validateHomeRefs: Validator = async (doc) => {
       )
       .limit(1)
     if (!rows.length) {
-      issues.push({ level: 'warning', field: 'blocks', message: '首頁 Banner 位置目前沒有可用的橫幅，前台會回退到預設首圖' })
+      issues.push({ level: 'warning', field: 'blocks', message: 'Banner 位置目前沒有可用的橫幅，前台會回退到預設首圖' })
     }
   }
 
   return issues
 }
 
-registerValidator('module:home', validateHomeRefs)
+// 首頁裝修的區塊引用校驗
+registerValidator('module:home', validateSectionRefs)
+
+/** 攻略關聯產品校驗（查庫）：關聯團號不可用時僅警告，前台會自動略過該行程 */
+const validateGuideRefs: Validator = async (doc) => {
+  const issues: ValidationIssue[] = []
+  const codes = Array.isArray(doc.relatedTourIds)
+    ? doc.relatedTourIds.filter((v): v is string => typeof v === 'string' && v.length > 0)
+    : []
+  if (!codes.length) return issues
+  const rows = await getDb()
+    .select({ code: tours.tourCode, isVisible: tours.isVisible, removedAt: tours.removedAt })
+    .from(tours)
+    .where(inArray(tours.tourCode, codes))
+  const usable = new Set(rows.filter(r => r.isVisible && !r.removedAt).map(r => r.code))
+  codes.forEach((code) => {
+    if (!usable.has(code)) {
+      issues.push({
+        level: 'warning',
+        field: 'relatedTourIds',
+        message: `關聯團號「${code}」不可用（不存在、未上架或已下架），前台將略過該行程`
+      })
+    }
+  })
+  return issues
+}
+
+registerValidator('guides', validateGuideRefs)
 
 /**
  * 执行某个 domain 的全部校验，返回 issues 列表（空数组表示通过）。
@@ -520,7 +741,9 @@ export async function validateContent(
     if (domain === 'module:global') validateGlobal(doc, issues)
     else if (domain === 'module:nav') validateNav(doc, issues)
     else if (domain === 'module:footer') validateFooter(doc, issues)
-    else if (domain === 'module:home') validateHome(doc, issues)
+    else if (domain === 'module:home') validateSectionDoc(doc, issues)
+    else if (domain === 'module:search') validateSearch(doc, issues)
+    else if (domain === 'module:seo') validateSeo(doc, issues)
   } else if (domain in BASE_VALIDATORS) {
     // pages 的自有頁面路徑（about-us/privacy/terms）本身即為保留路徑，
     // 這些 code 作 slug 時放行；其餘（自訂頁面亂用 admin/api 等）仍攔截。

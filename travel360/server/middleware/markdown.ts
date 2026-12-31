@@ -1,4 +1,4 @@
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   if (event.method !== 'GET' && event.method !== 'HEAD') return
 
   const rawPath = (event.path || '/').split('?')[0] || '/'
@@ -17,7 +17,7 @@ export default defineEventHandler((event) => {
   if (rawPath.endsWith('.md')) {
     const query = getQuery(event)
     const cat = typeof query.cat === 'string' ? query.cat : undefined
-    const markdown = renderMarkdownMirror(siteUrl, rawPath, cat)
+    const markdown = await renderMarkdownMirror(siteUrl, rawPath, cat)
     if (markdown === null) {
       // 非鏡像路徑（或無效團號）交回正常 404 流程
       if (
@@ -45,7 +45,7 @@ export default defineEventHandler((event) => {
 
   const query = getQuery(event)
   const cat = typeof query.cat === 'string' ? query.cat : undefined
-  const markdown = renderMarkdownMirror(siteUrl, mirrorPath, cat)
+  const markdown = await renderMarkdownMirror(siteUrl, mirrorPath, cat)
   if (markdown === null) return
   return sendMarkdown(event, markdown)
 })

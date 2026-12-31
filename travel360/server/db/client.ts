@@ -23,7 +23,10 @@ export function getDb(): Db {
       uri: url,
       connectionLimit: 10,
       charset: 'utf8mb4',
-      timezone: 'Z'
+      timezone: 'Z',
+      // MySQL 8.4 默认使用 caching_sha2_password：非 TLS 连接需允许向服务端请求 RSA 公钥完成认证，
+      // 否则 mysql2 会抛 PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED（本地开发库未启用 TLS）
+      allowPublicKeyRetrieval: true
     })
     globalThis.__t360Db = drizzle(pool, { schema, mode: 'default' })
   }
@@ -35,5 +38,7 @@ export async function closeDb(): Promise<void> {
   const db = globalThis.__t360Db
   if (!db) return
   globalThis.__t360Db = undefined
-  await db.$client.end()
+  // $client（底层 mysql2 连接池）在 drizzle 的返回类型重载里，单例类型别名未带上，这里显式断言
+  const client = (db as unknown as { $client: { end: () => Promise<void> } }).$client
+  await client.end()
 }

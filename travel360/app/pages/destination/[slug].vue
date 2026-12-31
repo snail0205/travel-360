@@ -19,7 +19,7 @@
           <p class="dest-head__tagline">{{ destination.tagline }}</p>
 
           <div class="dest-head__actions">
-            <NuxtLink :to="`/category?cat=${destination.category}`" class="btn btn-primary">
+            <NuxtLink :to="`/category?cat=${destination.category}`" class="btn btn-primary" data-track-cta="destination-category" data-track-placement="destination-detail">
               查看同類行程
               <UIcon name="i-lucide-arrow-right" />
             </NuxtLink>
@@ -246,13 +246,7 @@
 
 <script setup lang="ts">
 import type { BreadcrumbItem, AccordionItem } from '@nuxt/ui'
-import {
-  destinations,
-  destinationCategoryNames,
-  getDestinationBySlug,
-  getDestinationTours,
-  getDestinationGuides
-} from '~/data/destinations'
+import { destinationCategoryNames } from '~/data/destinations'
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
@@ -261,21 +255,17 @@ const whatsappHref =
 
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
-const destination = computed(() => getDestinationBySlug(slug.value))
+
+// 內容優先取 CMS 已發佈的目的地詳情（含已解析行程 / 相關攻略），未初始化時回退內建資料
+const { destination } = useCmsDestination(slug)
 
 const heroImage = computed(() =>
-  destination.value ? destination.value.hero ?? destination.value.image : ''
+  destination.value ? (destination.value.hero || destination.value.image) : ''
 )
 
-const tours = computed(() => (destination.value ? getDestinationTours(destination.value) : []))
-const relatedGuides = computed(() => (destination.value ? getDestinationGuides(destination.value) : []))
-
-const relatedDestinations = computed(() => {
-  if (!destination.value) return []
-  return destinations
-    .filter(item => item.category === destination.value!.category && item.slug !== destination.value!.slug)
-    .slice(0, 4)
-})
+const tours = computed(() => destination.value?.tours ?? [])
+const relatedGuides = computed(() => destination.value?.relatedGuides ?? [])
+const relatedDestinations = computed(() => destination.value?.relatedDestinations ?? [])
 
 const breadcrumbItems = computed<BreadcrumbItem[]>(() => [
   { label: '首頁', to: '/' },

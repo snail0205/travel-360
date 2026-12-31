@@ -15,6 +15,7 @@
       </NuxtLink>
 
       <UPopover
+        v-if="socials.length"
         mode="hover"
         :open-delay="100"
         :close-delay="150"
@@ -67,11 +68,37 @@ const navItems = [
   { label: '遊記列表', to: '/', icon: 'i-lucide-map' }
 ]
 
-const socials = [
+// 社交連結統一讀 CMS global.social；未初始化時回退內建。
+// 空值 / '#' 佔位入口自動隱藏（方案 A19）。
+const SOCIAL_META: Record<string, { icon: string; color: string; handle: string }> = {
+  facebook: { icon: 'i-lucide-facebook', color: '#3b5998', handle: '@travel 360' },
+  instagram: { icon: 'i-lucide-instagram', color: '#cf2f79', handle: '@travel 360' },
+  youtube: { icon: 'i-lucide-youtube', color: '#ff0000', handle: '@travel 360' }
+}
+
+const fallbackSocials = [
   { name: 'Facebook', handle: '@travel 360', href: 'https://www.facebook.com/trave360', icon: 'i-lucide-facebook', color: '#3b5998' },
-  { name: 'Instagram', handle: '@travel 360', href: 'https://www.instagram.com/fusongroup360?fbclid=IwY2xjawWRmDdleHRuA2FlbQIxMABwZG9mAWJyaWQRMTMyaU5sbmh0MlBwU3pvZVRzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfsZEx33RGWoYzKd4k9tqE9uFPotQ0GM95-h8r2v24Koggs1rZ_rRdkm1ohKA_aem_cVew0ORwxc_8eibVPHgVAw', icon: 'i-lucide-instagram', color: '#cf2f79' },
+  { name: 'Instagram', handle: '@travel 360', href: 'https://www.instagram.com/fusongroup360', icon: 'i-lucide-instagram', color: '#cf2f79' },
   { name: 'YouTube', handle: '@travel 360', href: 'https://www.youtube.com/@360Travel-e1q', icon: 'i-lucide-youtube', color: '#ff0000' }
 ]
+
+const { global } = useCmsChrome()
+
+function isUsableHref(href: string | undefined | null): boolean {
+  return /^https?:\/\//i.test(String(href ?? '').trim())
+}
+
+const socials = computed(() => {
+  const list = global.value?.social ?? []
+  if (!list.length) return fallbackSocials.filter(item => isUsableHref(item.href))
+  return list
+    .filter(item => isUsableHref(item.url))
+    .map((item) => {
+      const key = (item.id || item.name || '').toLowerCase()
+      const meta = SOCIAL_META[key] ?? { icon: 'i-lucide-link', color: '#1a6dd4', handle: '' }
+      return { name: item.name, handle: meta.handle, href: item.url, icon: meta.icon, color: meta.color }
+    })
+})
 </script>
 
 <style scoped>

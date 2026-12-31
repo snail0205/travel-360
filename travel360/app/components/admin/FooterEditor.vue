@@ -243,7 +243,6 @@ onMounted(load)
         <span class="cms-badge" :class="isPublished ? 'cms-badge--published' : 'cms-badge--draft'">
           {{ isPublished ? '已發佈' : '未發佈' }}
         </span>
-        <span class="cms-badge cms-badge--muted">v{{ version }}</span>
         <span v-if="dirty" class="dirty">有未儲存的修改</span>
         <span class="meta">上次發佈：{{ fmtTime(publishedAt) }}　·　最近儲存：{{ fmtTime(updatedAt) }}</span>
       </div>
@@ -253,6 +252,8 @@ onMounted(load)
         </button>
         <button class="cms-btn" :disabled="busy || (isPublished && !dirty)" @click="publish">發佈</button>
         <button class="cms-btn cms-btn--danger" :disabled="busy || !isPublished" @click="retract">撤回</button>
+        <VersionHistory api-base="/api/admin/modules/footer" :dirty="dirty" @rolled-back="load" />
+        <SchedulePublish api-base="/api/admin/modules/footer" :dirty="dirty" :before-schedule="() => saveDraft(false)" />
       </div>
     </div>
 
@@ -279,9 +280,15 @@ onMounted(load)
             顯示
           </label>
           <div class="node-ops">
-            <button class="cms-btn cms-btn--sm" :disabled="index === 0" @click="move(form.groups, index, -1)">上移</button>
-            <button class="cms-btn cms-btn--sm" :disabled="index === form.groups.length - 1" @click="move(form.groups, index, 1)">下移</button>
-            <button class="cms-btn cms-btn--sm cms-btn--danger" @click="removeGroup(index)">刪除</button>
+            <button class="cms-icon-btn" type="button" title="上移" aria-label="上移" :disabled="index === 0" @click="move(form.groups, index, -1)">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15" /></svg>
+            </button>
+            <button class="cms-icon-btn" type="button" title="下移" aria-label="下移" :disabled="index === form.groups.length - 1" @click="move(form.groups, index, 1)">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+            </button>
+            <button class="cms-icon-btn cms-icon-btn--danger" type="button" title="刪除" aria-label="刪除" @click="removeGroup(index)">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
+            </button>
           </div>
         </div>
 
@@ -304,9 +311,15 @@ onMounted(load)
               顯示
             </label>
             <div class="node-ops">
-              <button class="cms-btn cms-btn--sm" :disabled="li === 0" @click="move(group.links, li, -1)">上移</button>
-              <button class="cms-btn cms-btn--sm" :disabled="li === group.links.length - 1" @click="move(group.links, li, 1)">下移</button>
-              <button class="cms-btn cms-btn--sm cms-btn--danger" @click="group.links.splice(li, 1)">刪除</button>
+              <button class="cms-icon-btn" type="button" title="上移" aria-label="上移" :disabled="li === 0" @click="move(group.links, li, -1)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15" /></svg>
+              </button>
+              <button class="cms-icon-btn" type="button" title="下移" aria-label="下移" :disabled="li === group.links.length - 1" @click="move(group.links, li, 1)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              <button class="cms-icon-btn cms-icon-btn--danger" type="button" title="刪除" aria-label="刪除" @click="group.links.splice(li, 1)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
+              </button>
             </div>
           </div>
           <button class="cms-btn cms-btn--sm" @click="addLink(group)">＋ 新增連結</button>
@@ -355,10 +368,10 @@ onMounted(load)
 }
 
 .node {
-  border: 1px solid #eceef1;
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 12px;
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius);
+  padding: 14px 16px;
+  margin-bottom: 14px;
   background: #fff;
 }
 
@@ -392,7 +405,7 @@ onMounted(load)
 .children {
   margin-top: 10px;
   padding-left: 22px;
-  border-left: 2px dashed #e5e7eb;
+  border-left: 2px dashed var(--cms-line);
   display: flex;
   flex-direction: column;
   gap: 8px;

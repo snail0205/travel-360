@@ -16,7 +16,11 @@ import { getSessionUser, SESSION_COOKIE } from '../services/auth'
 import type { AdminContext } from '../utils/admin-auth'
 
 /** 不需要登录态的 /api/admin 路径（白名单，新增公开接口必须显式加在这里） */
-const PUBLIC_PATHS = new Set(['/api/admin/auth/login'])
+const PUBLIC_PATHS = new Set([
+  '/api/admin/auth/login',
+  // 二次验证第二步：此时尚未签发会话，仅凭挑战令牌校验
+  '/api/admin/auth/mfa/verify'
+])
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 

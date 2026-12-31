@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { defineLink } from '@unhead/vue'
 
-const config = useRuntimeConfig().public
 const route = useRoute()
 
 // 當前頁面對應的純淨 Markdown 鏡像（與 server/middleware/markdown.ts 路由一致）
@@ -17,10 +16,9 @@ const markdownHref = computed(() => {
   return null
 })
 
+// 註：google-site-verification（站點驗證碼）改由前台 layout 依 CMS 全局設定注入，
+// 見 app/layouts/default.vue；本檔只負責與頁面路徑相關的 Markdown / sitemap 連結。
 useHead(() => ({
-  meta: config.gscVerification
-    ? [{ name: 'google-site-verification', content: String(config.gscVerification) }]
-    : [],
   link: [
     // rel 非 unhead 內建清單（alternate/sitemap 以外）時，需以 defineLink 包裝才能通過型別檢查
     ...(markdownHref.value

@@ -11,9 +11,10 @@
 
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { getDb } from '../db/client'
 import { sessions, users } from '../db/schema'
+import { beginMfaChallenge, consumeMfaChallenge, verifyLoginCode } from './mfa'
 import type { AdminUserInfo, Role } from '../../shared/cms/permissions'
 
 export const SESSION_COOKIE = 't360_admin_session'
@@ -180,14 +181,25 @@ export async function destroySession(token: string): Promise<void> {
   await getDb().delete(sessions).where(eq(sessions.tokenHash, sha256Hex(token)))
 }
 
-/** 停用账号 / 改密码时踢掉该用户所有会话 */
-export async function destroyUserSessions(userId: string): Promise<void> {
-  await getDb().delete(sessions).where(eq(sessions.userId, userId))
+/**
+ * 停用账号 / 改密码时踢掉该用户所有会话。
+ * keepToken（明文 token）用于保留当前操作者自己的会话（例如自己重设自己的密码）。
+ */
+export async function destroyUserSessions(userId: string, keepToken?: string): Promise<void> {
+  const db = getDb()
+  if (keepToken) {
+    await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, sha256Hex(keepToken))))
+  } else {
+    await db.delete(sessions).where(eq(sessions.userId, userId))
+  }
 }
 
-/** 登录接口的返回：ok 或拒因（拒因只用于服务端区分，返回前端统一展示同一文案） */
+/** 登录接口的返回：ok / 需要二次验证 / 拒因（拒因只用于服务端区分，返回前端统一展示同一文案） */
 export type LoginResult =
   | { status: 'ok'; token: string; expiresAt: Date; user: AdminUserInfo }
+  | { status: 'mfa_required'; challengeToken: string; expiresAt: Date; user: AdminUserInfo }
   | { status: 'invalid' }
   | { status: 'rate_limited' }
 
@@ -218,12 +230,56 @@ export async function login(params: {
     return { status: 'invalid' }
   }
 
-  // 登录成功：清空失败计数与锁定，记录最后登录时间
-  await db
-    .update(users)
-    .set({ failedAttempts: 0, lockedUntil: null, lastLoginAt: now })
-    .where(eq(users.id, user.id))
+  // 密碼正確：清空失敗計數與鎖定
+  await db.update(users).set({ failedAttempts: 0, lockedUntil: null }).where(eq(users.id, user.id))
 
+  // 已啟用二次驗證：不簽發會話，回挑戰令牌等待動態口令 / 恢復碼
+  if (user.totpEnabledAt) {
+    const challenge = beginMfaChallenge(user.id)
+    return {
+      status: 'mfa_required',
+      challengeToken: challenge.token,
+      expiresAt: challenge.expiresAt,
+      user: toAdminUser(user)
+    }
+  }
+
+  // 未啟用二次驗證：記錄最後登入並簽發會話
+  await db.update(users).set({ lastLoginAt: now }).where(eq(users.id, user.id))
+  const session = await createSession(user.id, params.ip, params.ua)
+  return {
+    status: 'ok',
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: toAdminUser(user)
+  }
+}
+
+/** 二次驗證校驗結果 */
+export type CompleteMfaResult =
+  | { status: 'ok'; token: string; expiresAt: Date; user: AdminUserInfo }
+  | { status: 'invalid' }
+
+/**
+ * 完成二次驗證登入：校驗挑戰令牌 + 動態口令 / 恢復碼，通過後才簽發正式會話。
+ */
+export async function completeMfaLogin(params: {
+  challengeToken: string
+  code: string
+  ip: string
+  ua: string
+}): Promise<CompleteMfaResult> {
+  const result = await consumeMfaChallenge(params.challengeToken, (userId) =>
+    verifyLoginCode(userId, params.code)
+  )
+  if (!result.ok) return { status: 'invalid' }
+
+  const db = getDb()
+  const rows = await db.select().from(users).where(eq(users.id, result.userId)).limit(1)
+  const user = rows[0]
+  if (!user || user.status !== 'active' || !user.totpEnabledAt) return { status: 'invalid' }
+
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id))
   const session = await createSession(user.id, params.ip, params.ua)
   return {
     status: 'ok',

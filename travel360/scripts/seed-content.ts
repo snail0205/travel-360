@@ -30,6 +30,10 @@ import {
   guides as guidesTable,
   media,
   pages as pagesTable,
+  productTypeMappings,
+  statusDictionaries,
+  syncSources,
+  systemSettings,
   taxonomies,
   tourDepartures,
   tourMarketingTags,
@@ -87,7 +91,11 @@ const stats = {
   tourTags: 0,
   media: 0,
   modules: 0,
-  pages: 0
+  pages: 0,
+  statusDicts: 0,
+  typeMappings: 0,
+  settings: 0,
+  syncSources: 0
 }
 
 // ---------------------------------------------------------------------------
@@ -327,7 +335,18 @@ async function seedBanners() {
   ]
 
   const rows = sources.map(s => {
-    const doc = { title: s.title, image: s.image, link: null }
+    // 快照即完整文檔：索引欄位（position / sort / enabled / startAt / endAt）也要進快照，
+    // 否則後台編輯器讀到缺欄位的草稿會顯示錯誤的預設值
+    const doc = {
+      position: s.position,
+      sort: s.sort,
+      enabled: true,
+      startAt: null,
+      endAt: null,
+      title: s.title,
+      image: s.image,
+      link: null
+    }
     return {
       id: seedUuid(`banner:${s.position}:${s.image}`),
       position: s.position,
@@ -550,7 +569,12 @@ async function seedGlobalModule() {
       legalName: '灃順集團',
       email: 'info@t360.com.hk',
       copyright: '© 2026 旅遊360 灃順集團 版權所有',
-      logo: '/images/travel-360-logo.webp'
+      logo: '/images/travel-360-logo.webp',
+      logoAlt: '旅遊360 Travel 360 · 灃順集團',
+      footerLogo: '/images/travel-360-logo.webp',
+      footerLogoAlt: '旅遊360 Travel 360 · 灃順集團',
+      licenceNo: '354516',
+      favicon: '/favicon.ico'
     },
     contacts: [
       {
@@ -609,22 +633,22 @@ async function seedGlobalModule() {
 }
 
 // ---------------------------------------------------------------------------
-// 6.6 页面（pages）：關於我們（about）+ 隱私政策 / 用戶協議（legal）
+// 6.6 页面（pages）：頁面已統一為區塊文檔（template = 'blocks'）
 // ---------------------------------------------------------------------------
 
 async function seedPages() {
   const sources = [
-    { code: 'about-us', template: 'about', doc: aboutPage },
-    { code: 'privacy', template: 'legal', doc: privacyPage },
-    { code: 'terms', template: 'legal', doc: termsPage }
+    { code: 'about-us', doc: aboutPage },
+    { code: 'privacy', doc: privacyPage },
+    { code: 'terms', doc: termsPage }
   ]
 
-  const rows = sources.map(({ code, template, doc }) => ({
+  const rows = sources.map(({ code, doc }) => ({
     id: seedUuid(`page:${code}`),
     code,
     slug: doc.slug,
     publishedSlug: doc.slug,
-    template,
+    template: 'blocks',
     draft: doc,
     published: doc,
     version: 1,
@@ -701,6 +725,172 @@ async function seedMedia(paths: Set<string>) {
 }
 
 // ---------------------------------------------------------------------------
+// 8. 同步子系統預設資料（方案 §8.4）
+//    status_dictionaries / product_type_mappings / system_settings / sync_sources
+//    全部冪等：僅補缺失行，不覆蓋運營已在後台改過的設定。
+// ---------------------------------------------------------------------------
+
+interface DictSeed {
+  kind: string
+  code: string
+  sourceLabel: string
+  frontendLabel: string
+  isVisible: boolean
+}
+
+const STATUS_DICT_SEEDS: DictSeed[] = [
+  // 產品狀態
+  { kind: 'product_status', code: 'ON_SALE', sourceLabel: '在售', frontendLabel: '在售', isVisible: true },
+  { kind: 'product_status', code: 'OFF_SALE', sourceLabel: '停售', frontendLabel: '停售', isVisible: false },
+  { kind: 'product_status', code: 'PENDING', sourceLabel: '待售', frontendLabel: '待售', isVisible: false },
+  // 審核狀態
+  { kind: 'audit_status', code: 'APPROVED', sourceLabel: '已審核', frontendLabel: '已審核', isVisible: true },
+  { kind: 'audit_status', code: 'PENDING', sourceLabel: '待審核', frontendLabel: '待審核', isVisible: false },
+  { kind: 'audit_status', code: 'REJECTED', sourceLabel: '已駁回', frontendLabel: '已駁回', isVisible: false },
+  // 銷售狀態
+  { kind: 'sale_status', code: 'SELLING', sourceLabel: '銷售中', frontendLabel: '銷售中', isVisible: true },
+  { kind: 'sale_status', code: 'SOLD_OUT', sourceLabel: '售罄', frontendLabel: '售罄', isVisible: false },
+  { kind: 'sale_status', code: 'CLOSED', sourceLabel: '已截止', frontendLabel: '已截止', isVisible: false },
+  // 運營狀態
+  { kind: 'operate_status', code: 'NORMAL', sourceLabel: '正常', frontendLabel: '正常', isVisible: true },
+  { kind: 'operate_status', code: 'SUSPENDED', sourceLabel: '暫停', frontendLabel: '暫停', isVisible: false },
+  { kind: 'operate_status', code: 'CANCELLED', sourceLabel: '已取消', frontendLabel: '已取消', isVisible: false },
+  // 團期狀態
+  { kind: 'departure_status', code: 'AVAILABLE', sourceLabel: '可報名', frontendLabel: '可報名', isVisible: true },
+  { kind: 'departure_status', code: 'GUARANTEED', sourceLabel: '已成團', frontendLabel: '已成團', isVisible: true },
+  { kind: 'departure_status', code: 'FULL', sourceLabel: '滿額', frontendLabel: '滿額', isVisible: false },
+  { kind: 'departure_status', code: 'CLOSED', sourceLabel: '已截止', frontendLabel: '已截止', isVisible: false }
+]
+
+async function seedStatusDictionaries() {
+  const existing = new Set(
+    (await db.select({ kind: statusDictionaries.kind, code: statusDictionaries.sourceCode }).from(statusDictionaries))
+      .map(r => `${r.kind}|${r.code}`)
+  )
+  const rows = STATUS_DICT_SEEDS
+    .filter(d => !existing.has(`${d.kind}|${d.code}`))
+    .map(d => ({
+      kind: d.kind,
+      sourceCode: d.code,
+      sourceLabel: d.sourceLabel,
+      frontendLabel: d.frontendLabel,
+      isVisible: d.isVisible,
+      enabled: true,
+      createdAt: now,
+      updatedAt: now
+    }))
+  if (rows.length) await db.insert(statusDictionaries).values(rows)
+  stats.statusDicts = rows.length
+}
+
+/** 來源產品類型 → 網站分類 key 的預設映射（真實來源值可於後台增刪） */
+const TYPE_MAPPING_SEEDS = [
+  { sourceValue: 'GROUP_TOUR', websiteCategoryKey: 'china-long', note: '團體團' },
+  { sourceValue: 'FREE_TOUR', websiteCategoryKey: 'asia', note: '自由行' },
+  { sourceValue: 'TICKET', websiteCategoryKey: 'ticket', note: '景點門票' },
+  { sourceValue: 'VISA', websiteCategoryKey: 'visa', note: '簽證服務' }
+]
+
+async function seedProductTypeMappings() {
+  const existing = new Set(
+    (await db.select({ v: productTypeMappings.sourceValue }).from(productTypeMappings)).map(r => r.v)
+  )
+  const rows = TYPE_MAPPING_SEEDS
+    .filter(m => !existing.has(m.sourceValue))
+    .map(m => ({
+      sourceValue: m.sourceValue,
+      websiteCategoryKey: m.websiteCategoryKey,
+      enabled: true,
+      note: m.note,
+      updatedAt: now
+    }))
+  if (rows.length) await db.insert(productTypeMappings).values(rows)
+  stats.typeMappings = rows.length
+}
+
+interface SettingSeed {
+  key: string
+  value: unknown
+}
+
+const SETTING_SEEDS: SettingSeed[] = [
+  { key: 'sync_alert_url', value: '' },
+  { key: 'price_display_mode', value: 'pending_confirm' },
+  { key: 'tour_visibility_rules', value: { requireCategory: true, requirePortalComplete: false } },
+  { key: 'sync_guardrails', value: { maxDropRatio: 0.3, minAbsolute: 20 } }
+]
+
+async function seedSystemSettings() {
+  const existing = new Set(
+    (await db.select({ key: systemSettings.key }).from(systemSettings)).map(r => r.key)
+  )
+  const rows = SETTING_SEEDS
+    .filter(s => !existing.has(s.key))
+    .map(s => ({ key: s.key, value: s.value as never, updatedAt: now }))
+  if (rows.length) await db.insert(systemSettings).values(rows)
+  stats.settings = rows.length
+}
+
+const SYNC_SOURCE_SEEDS = [
+  {
+    id: seedUuid('sync_source:legacy-mysql'),
+    name: '老系統（MySQL 只讀）',
+    type: 'mysql',
+    config: {} as Record<string, unknown>,
+    frequencyMinutes: 60,
+    staleThresholdMinutes: 120,
+    enabled: true
+  },
+  {
+    id: seedUuid('sync_source:csv-fallback'),
+    name: 'CSV 兜底導入',
+    type: 'csv',
+    config: {} as Record<string, unknown>,
+    frequencyMinutes: null as number | null,
+    staleThresholdMinutes: 1440,
+    enabled: true
+  },
+  {
+    // 母公司只讀接口開通後，在「來源配置」填 baseUrl / tokenEnv 等並啟用即可（預設停用）
+    id: seedUuid('sync_source:legacy-api'),
+    name: '老系統（API 增量）',
+    type: 'api',
+    config: {} as Record<string, unknown>,
+    frequencyMinutes: 30,
+    staleThresholdMinutes: 120,
+    enabled: false
+  }
+]
+
+async function seedSyncSources() {
+  const existing = new Set(
+    (await db.select({ id: syncSources.id }).from(syncSources)).map(r => r.id)
+  )
+  const rows = SYNC_SOURCE_SEEDS
+    .filter(s => !existing.has(s.id))
+    .map(s => ({
+      id: s.id,
+      name: s.name,
+      type: s.type,
+      config: s.config as never,
+      frequencyMinutes: s.frequencyMinutes,
+      staleThresholdMinutes: s.staleThresholdMinutes,
+      enabled: s.enabled,
+      createdAt: now,
+      updatedAt: now
+    }))
+  if (rows.length) await db.insert(syncSources).values(rows)
+  stats.syncSources = rows.length
+}
+
+async function seedSyncDefaults() {
+  await seedStatusDictionaries()
+  await seedProductTypeMappings()
+  await seedSystemSettings()
+  await seedSyncSources()
+}
+
+// ---------------------------------------------------------------------------
 
 async function main() {
   await seedTaxonomies()
@@ -713,6 +903,7 @@ async function main() {
   await seedGlobalModule()
   await seedPages()
   await seedMedia(imagePaths)
+  await seedSyncDefaults()
 
   console.log('[seed-content] 完成（仅统计本次新增行数，已存在的行跳过）:')
   console.log(`  taxonomies: ${stats.taxonomies}`)
@@ -727,6 +918,10 @@ async function main() {
   console.log(`  modules(global): ${stats.modules}`)
   console.log(`  pages: ${stats.pages}`)
   console.log(`  media(legacy): ${stats.media}`)
+  console.log(`  status_dictionaries: ${stats.statusDicts}`)
+  console.log(`  product_type_mappings: ${stats.typeMappings}`)
+  console.log(`  system_settings: ${stats.settings}`)
+  console.log(`  sync_sources: ${stats.syncSources}`)
 }
 
 main()

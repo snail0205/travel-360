@@ -10,21 +10,30 @@ export function absoluteUrl(base: string, path: string): string {
 const ORG_ID = '/#organization'
 const SITE_ID = '/#website'
 
-/** 旅行社（TravelAgency）：首頁輸出，作為全站品牌實體 */
-export function travelAgencySchema(base: string) {
+/**
+ * 旅行社（TravelAgency）：首頁輸出，作為全站品牌實體。
+ * licenceNo / logoPath 來自 CMS 全局設定 brand（未填時回退既有預設值）。
+ */
+export function travelAgencySchema(
+  base: string,
+  licenceNo = '354516',
+  logoPath = '/images/travel-360-logo.webp'
+) {
+  const licence = licenceNo.trim() || '354516'
+  const logo = absoluteUrl(base, logoPath.trim() || '/images/travel-360-logo.webp')
   return {
     '@type': 'TravelAgency',
     '@id': absoluteUrl(base, ORG_ID),
     name: '旅遊360',
     alternateName: '旅遊360 灃順集團',
     url: absoluteUrl(base, '/'),
-    logo: absoluteUrl(base, '/images/travel-360-logo.webp'),
-    image: absoluteUrl(base, '/images/travel-360-logo.webp'),
+    logo,
+    image: logo,
     telephone: '+852-2127-7577',
     identifier: {
       '@type': 'PropertyValue',
       name: '旅行代理商牌照號碼',
-      value: '354516'
+      value: licence
     },
     areaServed: { '@type': 'Place', name: '香港' },
     sameAs: [

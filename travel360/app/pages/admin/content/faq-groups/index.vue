@@ -180,12 +180,7 @@ onMounted(load)
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">常見問題</h1>
-        <p class="cms-page-sub">
-          以分組為發佈單元維護 FAQ；每組可設定顯示位置（/faq、高鐵頁、產品詳情頁），保存草稿後需發佈才對外生效。
-        </p>
-      </div>
+      <h1 class="cms-page-title">常見問題</h1>
       <button class="cms-btn cms-btn--primary" :disabled="busy" @click="openCreate">＋ 新增分組</button>
     </div>
 

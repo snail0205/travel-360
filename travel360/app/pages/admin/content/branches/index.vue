@@ -174,12 +174,7 @@ onMounted(load)
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">分行管理</h1>
-        <p class="cms-page-sub">
-          維護全港門店地址、電話與門面圖片；保存草稿後需發佈才對外生效，前台 /branches 與關於我們分行區同源。
-        </p>
-      </div>
+      <h1 class="cms-page-title">分行管理</h1>
       <button class="cms-btn cms-btn--primary" :disabled="busy" @click="openCreate">＋ 新增分行</button>
     </div>
 

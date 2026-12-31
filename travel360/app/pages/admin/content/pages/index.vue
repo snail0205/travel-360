@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
- * 頁面管理（/admin/content/pages）：品牌扉頁（about）與法務條款（legal）的列表。
- * - 列表：關鍵字 + 狀態篩選、分頁；顯示 code / 模板 / 對外路徑
- * - 新增：選擇模板與 code，建立空白骨架草稿後跳轉編輯器
- * - 編輯：進入 /admin/content/pages/[id] 編輯器（保存草稿 / 發佈 / 撤回 / 刪除）
+ * 通常頁管理（/admin/content/pages）：站點固定頁與自訂單頁的列表。
+ * - 列表：關鍵字 + 狀態篩選、分頁；顯示 code / 對外路徑
+ * - 新增：填寫 code 與 slug，建立空白區塊草稿後跳轉 Gutenberg 風格編輯器
+ * - 編輯：進入 /admin/content/pages/[id] 區塊編輯器（保存草稿 / 發佈 / 撤回 / 刪除）
  */
-import { PAGE_TEMPLATES, createPageDoc, type PageTemplate } from '~~/shared/cms/pages'
+import { createPageDoc } from '~~/shared/cms/pages'
 
 definePageMeta({ layout: 'admin' })
-useHead({ title: '頁面管理 | 旅遊360 CMS' })
+useHead({ title: '通常頁管理 | 旅遊360 CMS' })
 
 interface PageListItem {
   id: string
@@ -43,16 +43,11 @@ const busy = ref(false)
 
 const showForm = ref(false)
 const form = reactive({
-  template: 'about' as PageTemplate,
   code: '',
   slug: ''
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-
-function templateLabel(value: string | null): string {
-  return PAGE_TEMPLATES.find(t => t.value === value)?.label || value || '—'
-}
 
 function statusLabel(value: string): string {
   return value === 'published' ? '已發佈' : '草稿'
@@ -117,8 +112,6 @@ function nextPage() {
 
 function openCreate() {
   clearNotices()
-  const first = PAGE_TEMPLATES[0]
-  form.template = (first?.value ?? 'about') as PageTemplate
   form.code = ''
   form.slug = ''
   showForm.value = true
@@ -134,7 +127,7 @@ async function submit() {
   const code = form.code.trim()
   const slug = form.slug.trim() || code
   try {
-    const draft = createPageDoc(form.template, code, slug)
+    const draft = createPageDoc(code, slug)
     const res = await $fetch<{ data: { id: string } }>('/api/admin/entities/pages', {
       method: 'POST',
       body: { draft }
@@ -184,12 +177,7 @@ onMounted(load)
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">頁面管理</h1>
-        <p class="cms-page-sub">
-          維護品牌扉頁（關於我們）與法務條款（隱私政策 / 用戶協議）；保存草稿後需發佈才對外生效。
-        </p>
-      </div>
+      <h1 class="cms-page-title">通常頁管理</h1>
       <button class="cms-btn cms-btn--primary" :disabled="busy" @click="openCreate">＋ 新增頁面</button>
     </div>
 
@@ -210,13 +198,6 @@ onMounted(load)
         <button class="cms-btn cms-btn--sm" @click="closeForm">取消</button>
       </div>
       <div class="cms-row">
-        <label class="cms-col cms-field">
-          <span class="cms-label">模板</span>
-          <select v-model="form.template" class="cms-select">
-            <option v-for="t in PAGE_TEMPLATES" :key="t.value" :value="t.value">{{ t.label }}</option>
-          </select>
-          <span class="cms-hint">{{ PAGE_TEMPLATES.find(t => t.value === form.template)?.hint }}</span>
-        </label>
         <label class="cms-col cms-field">
           <span class="cms-label">頁面代碼（code）</span>
           <input v-model="form.code" class="cms-input" type="text" maxlength="60" placeholder="如 about-us / privacy" />
@@ -259,7 +240,6 @@ onMounted(load)
           <tr>
             <th>標題</th>
             <th>代碼</th>
-            <th>模板</th>
             <th>狀態</th>
             <th>對外路徑</th>
             <th>最近更新</th>
@@ -270,7 +250,6 @@ onMounted(load)
           <tr v-for="item in items" :key="item.id">
             <td>{{ item.title || '（未命名）' }}</td>
             <td><code>{{ item.code || '—' }}</code></td>
-            <td>{{ templateLabel(item.template) }}</td>
             <td>
               <span class="cms-badge" :class="item.status === 'published' ? 'cms-badge--published' : 'cms-badge--draft'">
                 {{ statusLabel(item.status) }}

@@ -1,173 +1,96 @@
 /**
- * 頁面（pages）文檔型別：後台編輯器、前台倉儲、種子腳本共用的單一權威定義。
+ * 頁面（pages）文檔型別：後台區塊編輯器、前台倉儲、種子腳本共用的單一權威定義。
  *
- * 兩種模板：
- *   about  —— 品牌扉頁（首屏 / 關鍵數字 / 公司介紹 / 里程碑 / 回顧展望 / 分行聯絡）
- *   legal  —— 法務條款（隱私政策 / 用戶協議）：標題 + 章節[]（標題 + 受控富文本正文）
+ * 2026 改版：六種結構化模板（about / legal / content / contact / campaign / faq-page）已退役，
+ * 統一改為 Gutenberg 風格的區塊文檔 —— 頁面 = 標題區 + 區塊陣列（見 shared/cms/page-blocks.ts）。
+ * 舊結構化文檔由 shared/cms/page-migrate.ts 一次性轉換，前台只認 blocks 模板。
  *
- * 前台在 CMS 尚未初始化時回退到內建文案（見 app/data/pages.ts），
- * 故型別必須保持「完整」——每個欄位都有明確型別，避免模板讀空值報錯。
+ * 固定頁面（about-us / privacy / terms）在 CMS 尚未初始化 / 未發佈時回退內建文案，
+ * 故文檔型別必須保持「完整」——每個欄位都有明確型別，避免模板讀空值報錯。
  */
 
-export type PageTemplate = 'about' | 'legal'
+import {
+  createBlock,
+  normalizeBlocks,
+  type PageBlock,
+  type PageSeo
+} from './page-blocks'
+
+export type { PageBlock, PageSeo } from './page-blocks'
+
+/** 目前唯一的頁面模板（保留欄位以便日後擴充） */
+export type PageTemplate = 'blocks'
 
 /** 固定的頁面 code → 對外路徑（新增頁面時可自訂，但這三個是既有站點路徑） */
 export const PAGE_CODES = ['about-us', 'privacy', 'terms'] as const
 export type PageCode = (typeof PAGE_CODES)[number]
 
 export const PAGE_TEMPLATES: { value: PageTemplate; label: string; hint: string }[] = [
-  { value: 'about', label: '品牌扉頁（about）', hint: '關於我們類的圖文頁，含首屏、關鍵數字、里程碑等結構' },
-  { value: 'legal', label: '法務條款（legal）', hint: '隱私政策 / 用戶協議等條款頁，正文使用受控富文本' }
+  {
+    value: 'blocks',
+    label: '區塊編輯器（blocks）',
+    hint: '以 Gutenberg 風格區塊自由排版：段落 / 標題 / 列表 / 圖片 / 引言 / 按鈕 / 分隔線 / 間距'
+  }
 ]
 
-export interface PageSeo {
-  title: string
-  description: string
-}
-
-export interface PageAction {
-  label: string
-  to: string
-}
-
-export interface AboutFact {
-  value: string
-  label: string
-}
-
-export interface AboutMilestone {
-  tag: string
-  title: string
-  desc: string
-}
-
-export interface AboutPageDoc {
+export interface BlocksPageDoc {
   code: string
   slug: string
-  template: 'about'
+  template: 'blocks'
+  /** 頁面標題（同時作為首屏大標） */
   title: string
-  seo: PageSeo
-  hero: {
-    title: string
-    lead: string
-    image: string
-    imageAlt: string
-    caption: string
-    facts: AboutFact[]
-    primary: PageAction
-    secondary: PageAction
-  }
-  intro: {
-    heading: string
-    paragraphs: string[]
-    points: string[]
-    image: string
-    imageAlt: string
-    caption: string
-  }
-  milestones: {
-    heading: string
-    lead: string
-    items: AboutMilestone[]
-  }
-  journey: {
-    title: string
-    titleEn: string
-    paragraphs: string[]
-    contactNote: string
-    email: string
-  }
-  cta: {
-    heading: string
-    text: string
-    primary: PageAction
-    hotlineLabel: string
-    hotlineTel: string
-    whatsappLabel: string
-    whatsappNumber: string
-    whatsappGreeting: string
-  }
-}
-
-export interface LegalSection {
-  heading: string
-  html: string
-}
-
-export interface LegalPageDoc {
-  code: string
-  slug: string
-  template: 'legal'
-  title: string
+  /** 首屏副標（可空） */
   subtitle: string
-  /** 最後更新日期（YYYY-MM-DD），由運營顯式填寫，不自動取當前日期 */
-  updateDate: string
+  /** 首屏背景圖（可空；留空時首屏為純色底） */
   heroImage: string
   heroImageAlt: string
   seo: PageSeo
-  sections: LegalSection[]
+  blocks: PageBlock[]
 }
 
-export type PageDoc = AboutPageDoc | LegalPageDoc
+/** 目前唯一的頁面文檔型別 */
+export type PageDoc = BlocksPageDoc
 
-/** 新建 about 頁面的空白骨架（後台「新增頁面」用） */
-export function createAboutDoc(code: string, slug: string): AboutPageDoc {
+/** 新建頁面的空白骨架（後台「新增頁面」用） */
+export function createPageDoc(code: string, slug: string): BlocksPageDoc {
   return {
     code,
     slug,
-    template: 'about',
-    title: '',
-    seo: { title: '', description: '' },
-    hero: {
-      title: '',
-      lead: '',
-      image: '',
-      imageAlt: '',
-      caption: '',
-      facts: [],
-      primary: { label: '探索旅行團', to: '/category' },
-      secondary: { label: '查看分行地址', to: '/branches' }
-    },
-    intro: { heading: '公司介紹', paragraphs: [], points: [], image: '', imageAlt: '', caption: '' },
-    milestones: { heading: '發展里程碑', lead: '', items: [] },
-    journey: { title: '回顧及展望', titleEn: 'OUR JOURNEY FORWARD', paragraphs: [], contactNote: '', email: '' },
-    cta: {
-      heading: '全港分行網絡',
-      text: '',
-      primary: { label: '查看分行地址', to: '/branches' },
-      hotlineLabel: '',
-      hotlineTel: '',
-      whatsappLabel: 'WhatsApp 報名查詢',
-      whatsappNumber: '',
-      whatsappGreeting: '你好，我要諮詢'
-    }
-  }
-}
-
-/** 新建 legal 頁面的空白骨架（後台「新增頁面」用） */
-export function createLegalDoc(code: string, slug: string): LegalPageDoc {
-  return {
-    code,
-    slug,
-    template: 'legal',
+    template: 'blocks',
     title: '',
     subtitle: '',
-    updateDate: '',
-    heroImage: '/images/carousel-5.webp',
+    heroImage: '',
     heroImageAlt: '',
     seo: { title: '', description: '' },
-    sections: [{ heading: '', html: '' }]
+    blocks: [createBlock('heading'), createBlock('paragraph')]
   }
 }
 
-/** 依模板建立空白文檔 */
-export function createPageDoc(template: PageTemplate, code: string, slug: string): PageDoc {
-  return template === 'about' ? createAboutDoc(code, slug) : createLegalDoc(code, slug)
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : ''
 }
 
-/** 'YYYY-MM-DD' → 'YYYY 年 M 月 D 日'（法務頁「最後更新」顯示用）；無法解析時原樣返回 */
-export function formatLegalDate(value: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
-  if (!m) return value
-  return `${m[1]} 年 ${Number(m[2])} 月 ${Number(m[3])} 日`
+/**
+ * 正規化頁面文檔：補齊缺欄位、清理區塊陣列。
+ * 後台載入草稿、發佈校驗、前台倉儲都呼叫同一支，避免舊資料缺欄位導致模板報錯。
+ */
+export function normalizePageDoc(raw: unknown, fallbackCode = '', fallbackSlug = ''): BlocksPageDoc {
+  const input = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
+  const seo = (input.seo && typeof input.seo === 'object' ? input.seo : {}) as Record<string, unknown>
+  return {
+    code: str(input.code) || fallbackCode,
+    slug: str(input.slug) || fallbackSlug,
+    template: 'blocks',
+    title: str(input.title),
+    subtitle: str(input.subtitle),
+    heroImage: str(input.heroImage),
+    heroImageAlt: str(input.heroImageAlt),
+    seo: { title: str(seo.title), description: str(seo.description) },
+    blocks: normalizeBlocks(input.blocks)
+  }
+}
+
+/** 模板顯示名稱（列表 / 頁頭用） */
+export function pageTemplateLabel(template: string): string {
+  return PAGE_TEMPLATES.find(t => t.value === template)?.label || template || '—'
 }

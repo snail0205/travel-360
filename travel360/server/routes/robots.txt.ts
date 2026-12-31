@@ -1,4 +1,5 @@
 import { getSiteUrl } from '../utils/site'
+import { readModuleDoc } from '../repositories/module'
 
 const AI_CRAWLERS = [
   'GPTBot',
@@ -13,9 +14,20 @@ const AI_CRAWLERS = [
   'CCBot'
 ]
 
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   const siteUrl = getSiteUrl(event)
   setResponseHeader(event, 'Content-Type', 'text/plain; charset=utf-8')
+
+  // 後台 SEO / GEO 工作台已發佈自訂 robots.txt 時優先輸出；
+  // 未配置（或模組尚未發佈）時沿用原有預設規則。
+  try {
+    const seoDoc = await readModuleDoc('seo', false)
+    const crawling = (seoDoc?.crawling ?? {}) as Record<string, unknown>
+    const custom = typeof crawling.robots === 'string' ? crawling.robots.trim() : ''
+    if (custom) return `${custom}\n`
+  } catch {
+    // 讀庫失敗時回退預設 robots.txt
+  }
 
   const lines: string[] = [
     'User-Agent: *',

@@ -54,6 +54,7 @@
       color="success"
       size="lg"
       class="search-submit"
+      @click="onSearchSubmit"
     />
   </div>
 
@@ -71,12 +72,21 @@
 import { today, getLocalTimeZone, type CalendarDate } from '@internationalized/date'
 import { categories, tours } from '~/data/tours'
 
+const track = useTrack()
+
 // --- ContentSearch ---
 const { open: searchOpen } = useContentSearch()
 const keyword = ref('')
 
 function openSearch() {
   searchOpen.value = true
+}
+
+/** 搜尋提交：上報 search（關鍵詞）與 filter_apply（所選分類） */
+function onSearchSubmit() {
+  const term = keyword.value.trim()
+  if (term) track.search(term, 'search-panel')
+  if (selectedCategory.value !== '全部') track.filterApply(selectedCategory.value, 'search-panel')
 }
 
 const searchGroups = computed(() => [

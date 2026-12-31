@@ -21,7 +21,7 @@
               <div class="author__info">
                 <div class="author__name">{{ guideAuthor.name }}</div>
                 <p class="author__bio">
-                  {{ guideAuthor.bio }}自 {{ guideAuthor.since }} 起持續分享出行經驗，已發佈內容 {{ guideAuthor.posts }} 篇。發布日期：{{ guide.publishedAt }}
+                  {{ guideAuthor.bio }}自 {{ guideAuthor.since }} 起持續分享出行經驗，已發佈內容 {{ guideAuthor.posts }} 篇。發布日期：{{ guide.publishedDate }}
                 </p>
               </div>
               <UButton
@@ -217,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import { getGuideById, getTourById, guideAuthor } from '~/data/tours'
+import { guideAuthor } from '~/data/tours'
 import type { GuideReview } from '~/data/tours'
 import type { BreadcrumbItem, AccordionItem } from '@nuxt/ui'
 
@@ -229,13 +229,12 @@ const items = computed<BreadcrumbItem[]>(() => [
 
 const route = useRoute()
 const guideId = computed(() => route.params.id as string)
-const guide = computed(() => getGuideById(guideId.value))
 
-// 文中提到的关联产品，用于侧栏推荐与「行程规划」标题
-const relatedTour = computed(() => {
-  const ids = guide.value?.relatedTourIds
-  return ids?.length ? getTourById(ids[0]!) : undefined
-})
+// 前台只讀 CMS 已發佈攻略；未初始化 / 未發佈時回退內建資料
+const { guide } = useCmsGuide(guideId)
+
+// 文中提到的關聯產品，用於側欄推薦與「行程規劃」標題
+const relatedTour = computed(() => guide.value?.relatedTours?.[0])
 
 const collected = ref(false)
 

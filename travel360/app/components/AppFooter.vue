@@ -53,14 +53,15 @@
       <!-- 下半部：牌照／版權 · 品牌 Logo · 條款 -->
       <div class="footer-bottom">
         <div class="footer-bottom__legal">
-          <p>旅行代理商牌照號碼：354516</p>
+          <p v-if="licenceNo">旅行代理商牌照號碼：{{ licenceNo }}</p>
           <p>{{ copyright }}</p>
+          <p v-if="priceDisclaimer" class="footer-disclaimer">{{ priceDisclaimer }}</p>
         </div>
 
         <NuxtLink to="/" class="footer-bottom__logo" aria-label="旅遊360 首頁">
           <NuxtImg
             :src="logo"
-            alt="旅遊360 Travel 360 · 灃順集團"
+            :alt="logoAlt"
             width="150"
             height="82"
             sizes="150px"
@@ -94,9 +95,25 @@ interface Contact {
 const { global, footer } = useCmsChrome()
 
 // 品牌資訊（CMS global；為空時回退內建）
-const brand = computed(() => (global.value?.brand ?? null) as { copyright?: string; logo?: string } | null)
+const brand = computed(
+  () =>
+    (global.value?.brand ?? null) as
+      | { copyright?: string; logo?: string; logoAlt?: string; footerLogo?: string; footerLogoAlt?: string; licenceNo?: string }
+      | null
+)
 const copyright = computed(() => brand.value?.copyright || '© 2026 旅遊360 灃順集團 版權所有')
-const logo = computed(() => brand.value?.logo || '/images/travel-360-logo.webp')
+// 頁腳可單獨設定 Logo；留空時沿用桌面版 Logo
+const logo = computed(
+  () => brand.value?.footerLogo?.trim() || brand.value?.logo?.trim() || '/images/travel-360-logo.webp'
+)
+const logoAlt = computed(
+  () =>
+    brand.value?.footerLogoAlt?.trim() ||
+    brand.value?.logoAlt?.trim() ||
+    '旅遊360 Travel 360 · 灃順集團'
+)
+// 旅行社牌照號碼：獨立欄位（CMS 未填時回退既有牌照號）
+const licenceNo = computed(() => brand.value?.licenceNo?.trim() || '354516')
 
 // WhatsApp 報名連結沿用側邊欄既有參數
 const whatsappHref =
@@ -125,13 +142,27 @@ const fallbackSocials = [
   { name: 'Facebook', href: 'https://www.facebook.com/trave360', icon: '/images/facebook-icon.webp' },
   { name: 'YouTube', href: 'https://www.youtube.com/@360Travel-e1q', icon: '/images/youtube-icon.webp' },
   { name: 'Instagram', href: 'https://www.instagram.com/fusongroup360', icon: '/images/instagram-icon.webp' },
-  { name: 'WeChat', href: '#', icon: '/images/wechat-icon.webp' }
+  // 舊站 WeChat 只有 '#'：佔位入口自動隱藏，不渲染
+  { name: 'WeChat', href: '', icon: '/images/wechat-icon.webp' }
 ]
+
+/** 只保留可用的外部連結（空值 / '#' 佔位一律隱藏） */
+function isUsableSocialHref(href: string | undefined | null): boolean {
+  const value = String(href ?? '').trim()
+  return /^https?:\/\//i.test(value)
+}
 
 const socials = computed(() => {
   const list = global.value?.social ?? []
-  return list.length ? list.map(s => ({ name: s.name, href: s.url, icon: s.icon })) : fallbackSocials
+  const source = list.length
+    ? list.map(s => ({ name: s.name, href: s.url, icon: s.icon }))
+    : fallbackSocials
+  return source.filter(s => isUsableSocialHref(s.href))
 })
+
+// 價格免責聲明：讀 CMS global.priceDisclaimer；後台未填時使用中性預設文案，避免無聲消失
+const DEFAULT_PRICE_DISCLAIMER = '以上價格僅供參考，實際價格及團期以門店確認為準，如有調整恕不另行通知。'
+const priceDisclaimer = computed(() => global.value?.priceDisclaimer?.trim() || DEFAULT_PRICE_DISCLAIMER)
 
 // 導航分欄：沿用站內既有連結與分類
 const fallbackNavGroups = [
@@ -308,6 +339,11 @@ const navGroups = computed(() => {
   min-width: 0;
   font-size: 0.75rem;
   line-height: 1.6;
+}
+
+.footer-disclaimer {
+  margin-top: 4px;
+  color: var(--color-text-muted);
 }
 
 .footer-bottom__logo {

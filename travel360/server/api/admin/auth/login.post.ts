@@ -46,6 +46,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: '帳號或密碼錯誤' })
   }
 
+  if (result.status === 'mfa_required') {
+    // 密码通过但账号已启用二次验证：暂不签发会话，回挑战令牌等待第二步
+    await writeAuditLog({
+      userId: result.user.id,
+      action: 'auth.mfa_challenge',
+      domain: 'auth',
+      ip
+    })
+    return {
+      mfaRequired: true as const,
+      challengeToken: result.challengeToken,
+      expiresAt: result.expiresAt.toISOString()
+    }
+  }
+
   setSessionCookie(event, result.token)
 
   await writeAuditLog({

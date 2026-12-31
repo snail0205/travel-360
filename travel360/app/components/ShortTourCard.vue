@@ -1,10 +1,13 @@
 <template>
   <!-- 封面图自带海报文案与价格，不叠加任何 HTML 文案/角标 -->
-  <NuxtLink :to="`/tour/${tour.id}`" class="short-card">
+  <NuxtLink :to="`/tour/${tour.id}`" class="short-card" :class="{ 'is-editable': editable }">
+    <!-- 後台編輯器畫布模式：拖曳排序手柄（僅畫布出現，前台不渲染） -->
+    <span v-if="editable" class="short-card__handle" data-cms-item-handle title="拖曳排序" aria-hidden="true">⠿</span>
     <div class="short-card__cover">
       <NuxtImg
         :src="tour.imageUrl"
         :alt="tour.title"
+        format="webp"
         width="400"
         height="296"
         sizes="xs:100vw sm:50vw md:33vw lg:320px"
@@ -18,16 +21,26 @@
 
       <div class="short-card__meta">
         <span class="short-card__code">團號:{{ tour.tourCode }}</span>
-        <span class="short-card__price">{{ tour.days }}天 ${{ tour.price }}+</span>
+        <span class="short-card__price">
+          <template v-if="tour.price != null">{{ tour.days }}天 ${{ tour.price }}+</template>
+          <template v-else>請向門店查詢</template>
+        </span>
       </div>
     </div>
   </NuxtLink>
 </template>
 
 <script setup lang="ts">
-import type { ShortTour } from '~/data/tours'
+import type { TourCardView } from '~/data/tours'
 
-defineProps<{ tour: ShortTour }>()
+withDefaults(
+  defineProps<{
+    tour: TourCardView
+    /** 後台編輯器畫布模式：顯示拖曳手柄（前台不傳，維持原樣） */
+    editable?: boolean
+  }>(),
+  { editable: false }
+)
 </script>
 
 <style scoped>
@@ -49,6 +62,39 @@ defineProps<{ tour: ShortTour }>()
   transform: translateY(-3px);
   border-color: var(--color-border-light);
   box-shadow: var(--shadow-md);
+}
+
+/* 編輯器畫布模式：定位手柄（僅後台預覽出現） */
+.short-card.is-editable {
+  position: relative;
+}
+.short-card__handle {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  font-size: 15px;
+  line-height: 1;
+  color: #fff;
+  background: rgba(14, 122, 74, 0.85);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: grab;
+  opacity: 0.55;
+  transition: opacity 0.18s ease;
+  user-select: none;
+}
+.short-card:hover .short-card__handle,
+.short-card.is-editable[data-cms-selected] .short-card__handle {
+  opacity: 1;
+}
+.short-card__handle:active {
+  cursor: grabbing;
 }
 
 .short-card__cover {

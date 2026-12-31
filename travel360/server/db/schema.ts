@@ -341,6 +341,12 @@ export const users = mysqlTable(
     failedAttempts: int('failed_attempts').notNull().default(0),
     lockedUntil: ts('locked_until'),
     lastLoginAt: ts('last_login_at'),
+    /** TOTP 二次驗證密鑰（base32）；totpEnabledAt 為空表示尚未啟用 */
+    totpSecret: varchar('totp_secret', { length: 64 }),
+    /** 二次驗證啟用時間；為空表示未啟用 */
+    totpEnabledAt: ts('totp_enabled_at'),
+    /** 已雜湊的一次性恢復碼（sha256 hex 陣列），用一條刪一條 */
+    mfaRecoveryCodes: json('mfa_recovery_codes').$type<string[]>(),
     createdAt: createdAt(),
     createdBy: uuid('created_by'),
     updatedAt: updatedAt(),
@@ -474,6 +480,37 @@ export const publishRevisions = mysqlTable(
 )
 
 // ---------------------------------------------------------------------------
+// 定時發佈（需求文檔 §6.4 P1）：預約在未來某個時間點自動發佈當前草稿
+// ---------------------------------------------------------------------------
+
+export const scheduledPublishes = mysqlTable(
+  'scheduled_publishes',
+  {
+    id: bigint('id', { mode: 'number', unsigned: true }).autoincrement().primaryKey(),
+    /** 內容實體類型（pages/...）或 'module'（模組配置） */
+    domain: varchar('domain', { length: 32 }).notNull(),
+    /** 實體 id（uuid）或模組 key，統一以字串保存 */
+    entityId: varchar('entity_id', { length: 128 }).notNull(),
+    /** 預約發布時間（到點自動發佈） */
+    scheduledAt: ts('scheduled_at').notNull(),
+    /** pending（待執行）| processing（執行中）| published（已發佈）| failed（失敗）| cancelled（已取消） */
+    status: varchar('status', { length: 16 }).notNull().default('pending'),
+    /** 預約人 */
+    operatorId: uuid('operator_id').notNull(),
+    /** 實際發佈後的版本號（成功時寫入） */
+    publishedVersion: int('published_version'),
+    /** 自動發佈失敗時的原因 */
+    errorMessage: text('error_message'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt()
+  },
+  (t) => [
+    index('scheduled_publishes_due_idx').on(t.status, t.scheduledAt),
+    index('scheduled_publishes_entity_idx').on(t.domain, t.entityId, t.status)
+  ]
+)
+
+// ---------------------------------------------------------------------------
 // 同步流水线
 // ---------------------------------------------------------------------------
 
@@ -489,6 +526,23 @@ export const syncSources = mysqlTable('sync_sources', {
   lastSuccessAt: ts('last_success_at'),
   lastStatus: varchar('last_status', { length: 16 }),
   createdAt: createdAt(),
+  updatedAt: updatedAt()
+})
+
+/**
+ * API 增量來源的同步狀態（每個來源一行）。
+ *
+ * 單獨成表而不寫進 system_settings：全量快照可能達數 MB，混在全局配置表裡會帶來寫放大與行鎖競爭，
+ * 也讓所有讀配置的請求都被這條大記錄拖累。內容僅在投影成功後更新（見 services/sync/index.ts 的 commit）。
+ */
+export const syncApiStates = mysqlTable('sync_api_states', {
+  sourceId: uuid('source_id').primaryKey(),
+  /** 上次成功同步後推算的增量起點（保留來源原格式字串） */
+  updatedSince: varchar('updated_since', { length: 64 }),
+  /** 上次全量拉取時間（用於定時全量對賬） */
+  lastFullAt: ts('last_full_at'),
+  /** 上次的全量快照：{ products, departures, portal }，各為「主鍵 → 契約列行」的映射 */
+  snapshot: json('snapshot'),
   updatedAt: updatedAt()
 })
 

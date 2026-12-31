@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 首頁區塊的配置表單（依 block.type 顯示對應欄位）。
- * 由 HomeEditor 傳入單個 block 物件；本元件直接就地修改 block（含 block.config），
+ * 由 HomePageBuilder 傳入單個 block 物件；本元件直接就地修改 block（含 block.config），
  * 變更由父層的 dirty 偵測統一收集後保存草稿。
  */
 interface LinkRef {
@@ -88,134 +88,168 @@ function col(side: 'left' | 'right') {
         <input v-model="block.title" class="cms-input" type="text" maxlength="60" placeholder="區塊標題" />
       </label>
       <label class="cms-col">
-        <span class="cms-label">副標題</span>
-        <input v-model="block.subtitle" class="cms-input" type="text" maxlength="120" placeholder="可選" />
+        <span class="cms-label">副標題<span class="cms-optional">選填</span></span>
+        <input v-model="block.subtitle" class="cms-input" type="text" maxlength="120" placeholder="顯示在標題下方" />
       </label>
-      <label class="cms-col">
-        <span class="cms-label">錨點</span>
+      <label class="cms-col cms-col--sm">
+        <span class="cms-label">錨點<span class="cms-optional">選填</span></span>
         <input v-model="block.anchor" class="cms-input" type="text" maxlength="40" placeholder="如 guangdong" />
       </label>
     </div>
 
     <!-- Banner -->
     <div v-if="block.type === 'banner'" class="cms-hint">
-      輪播內容來自「首頁 Banner」管理（位置：首頁 PC、首頁手機）。此處只控制區塊是否顯示與裝置。
+      輪播內容請切換到頂部「Banner 管理」（位置：首頁 PC、首頁手機）。此處只控制區塊是否顯示與裝置。
     </div>
 
     <!-- 旅行團列表 -->
     <template v-else-if="block.type === 'tour-list'">
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">取數方式</span>
-          <select v-model="block.config.mode" class="cms-select">
-            <option value="auto">自動（依分類 / 標籤）</option>
-            <option value="manual">手動（指定團號）</option>
-          </select>
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">顯示數量</span>
-          <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="24" />
-        </label>
-      </div>
-      <template v-if="block.config.mode === 'auto'">
+      <div class="cms-group">
         <div class="cms-row">
-          <label class="cms-col">
-            <span class="cms-label">分類 key</span>
-            <input v-model="block.config.category" class="cms-input" type="text" placeholder="如 guangdong" />
+          <label class="cms-col cms-col--md">
+            <span class="cms-label">取數方式</span>
+            <select v-model="block.config.mode" class="cms-select">
+              <option value="auto">自動（依分類 / 標籤）</option>
+              <option value="manual">手動（指定團號）</option>
+            </select>
           </label>
-          <label class="cms-col">
-            <span class="cms-label">標籤（逗號分隔）</span>
-            <input :value="csv(block.config.tags)" class="cms-input" type="text" placeholder="如 溫泉，賞花" @input="block.config.tags = parseCsv($event)" />
-          </label>
-          <label class="cms-col">
-            <span class="cms-label">城市（逗號分隔）</span>
-            <input :value="csv(block.config.cities)" class="cms-input" type="text" placeholder="如 河源，惠州" @input="block.config.cities = parseCsv($event)" />
-          </label>
-          <label class="cms-col">
-            <span class="cms-label">預設城市 Tab</span>
-            <input v-model="block.config.defaultTag" class="cms-input" type="text" placeholder="如 河源" />
+          <label class="cms-col cms-col--sm">
+            <span class="cms-label">顯示數量</span>
+            <span class="cms-input-wrap">
+              <input
+                v-model.number="block.config.limit"
+                class="cms-input"
+                type="number"
+                :min="block.config.mode === 'manual' ? Math.max(1, (block.config.tourIds || []).length) : 1"
+                max="24"
+              />
+              <span class="cms-input-unit">條</span>
+            </span>
           </label>
         </div>
-      </template>
-      <label v-else class="cms-field">
-        <span class="cms-label">手動團號（每行一個）</span>
-        <textarea
-          class="cms-textarea"
-          :value="csv(block.config.tourIds).replace(/，/g, '\n')"
-          placeholder="CR-GLG04"
-          @input="block.config.tourIds = ($event.target as HTMLTextAreaElement).value.split(/\s+/).map(s => s.trim()).filter(Boolean)"
-        />
-        <span class="cms-hint">發佈時會校驗團號是否存在、已上架且未下架。</span>
-      </label>
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">更多按鈕文案</span>
-          <input v-model="block.config.moreText" class="cms-input" type="text" maxlength="20" />
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">更多連結類型</span>
-          <select v-model="block.config.moreLink.type" class="cms-select">
-            <option v-for="t in LINK_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
-          </select>
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">更多連結目標</span>
-          <input v-model="block.config.moreLink.target" class="cms-input" type="text" placeholder="如 guangdong" />
-        </label>
+        <template v-if="block.config.mode === 'auto'">
+          <div class="cms-row">
+            <label class="cms-col cms-col--sm">
+              <span class="cms-label">分類 key</span>
+              <input v-model="block.config.category" class="cms-input" type="text" placeholder="如 guangdong" />
+            </label>
+            <label class="cms-col">
+              <span class="cms-label">標籤</span>
+              <input :value="csv(block.config.tags)" class="cms-input" type="text" placeholder="多個以逗號分隔，如 溫泉，賞花" @input="block.config.tags = parseCsv($event)" />
+            </label>
+            <label class="cms-col">
+              <span class="cms-label">城市</span>
+              <input :value="csv(block.config.cities)" class="cms-input" type="text" placeholder="多個以逗號分隔，如 河源，惠州" @input="block.config.cities = parseCsv($event)" />
+            </label>
+            <label class="cms-col cms-col--sm">
+              <span class="cms-label">預設城市 Tab</span>
+              <input v-model="block.config.defaultTag" class="cms-input" type="text" placeholder="如 河源" />
+            </label>
+          </div>
+        </template>
+        <div v-else class="cms-field">
+          <div class="sub-head">
+            <span class="cms-label">手動團號（每行一個，順序即顯示順序）</span>
+            <button class="cms-btn cms-btn--sm" type="button" @click="block.config.mode = 'auto'">
+              恢復自動排序
+            </button>
+          </div>
+          <textarea
+            class="cms-textarea"
+            :value="csv(block.config.tourIds).replace(/，/g, '\n')"
+            placeholder="CR-GLG04"
+            @input="block.config.tourIds = ($event.target as HTMLTextAreaElement).value.split(/\s+/).map(s => s.trim()).filter(Boolean)"
+          />
+          <span class="cms-hint">
+            發佈時會校驗團號是否存在、已上架且未下架；顯示數量不得小於團號數量。
+            恢復自動排序後，上方清單會保留但不再生效。
+          </span>
+        </div>
+      </div>
+
+      <div class="cms-group">
+        <p class="cms-group-title">更多按鈕</p>
+        <div class="cms-row">
+          <label class="cms-col cms-col--md">
+            <span class="cms-label">按鈕文案</span>
+            <input v-model="block.config.moreText" class="cms-input" type="text" maxlength="20" />
+          </label>
+          <label class="cms-col cms-col--md">
+            <span class="cms-label">連結類型</span>
+            <select v-model="block.config.moreLink.type" class="cms-select">
+              <option v-for="t in LINK_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+          </label>
+          <label class="cms-col">
+            <span class="cms-label">連結目標</span>
+            <input v-model="block.config.moreLink.target" class="cms-input" type="text" placeholder="如 guangdong" />
+          </label>
+        </div>
       </div>
     </template>
 
     <!-- 熱門目的地 -->
     <template v-else-if="block.type === 'destinations'">
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">顯示數量</span>
-          <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="24" />
-        </label>
-      </div>
-      <div class="cms-field">
-        <span class="cms-label">指定目的地（不選則自動取已發佈專題）</span>
-        <div v-if="!refs.destinations.length" class="cms-hint">目前沒有已發佈的目的地專題。</div>
-        <div v-else class="pick-list">
-          <label v-for="opt in refs.destinations" :key="opt.id" class="cms-checkbox pick-item">
-            <input
-              type="checkbox"
-              :checked="block.config.destinationIds.includes(opt.id)"
-              @change="toggle(block.config.destinationIds, opt.id)"
-            />
-            {{ opt.label }}
+      <div class="cms-group">
+        <div class="cms-row">
+          <label class="cms-col cms-col--sm">
+            <span class="cms-label">顯示數量</span>
+            <span class="cms-input-wrap">
+              <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="6" />
+              <span class="cms-input-unit">個</span>
+            </span>
+            <span class="cms-hint">PC 為 3×2 網格、行動端為橫向滑動，最多 6 個。</span>
           </label>
+        </div>
+        <div class="cms-field">
+          <span class="cms-label">指定目的地（不選則自動取已發佈專題）</span>
+          <div v-if="!refs.destinations.length" class="cms-hint">目前沒有已發佈的目的地專題。</div>
+          <div v-else class="pick-list">
+            <label v-for="opt in refs.destinations" :key="opt.id" class="cms-checkbox pick-item">
+              <input
+                type="checkbox"
+                :checked="block.config.destinationIds.includes(opt.id)"
+                @change="toggle(block.config.destinationIds, opt.id)"
+              />
+              {{ opt.label }}
+            </label>
+          </div>
         </div>
       </div>
     </template>
 
     <!-- 旅遊攻略 -->
     <template v-else-if="block.type === 'guides'">
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">取數方式</span>
-          <select v-model="block.config.mode" class="cms-select">
-            <option value="latest">最新攻略</option>
-            <option value="manual">手動指定</option>
-          </select>
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">顯示數量</span>
-          <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="12" />
-        </label>
-      </div>
-      <div v-if="block.config.mode === 'manual'" class="cms-field">
-        <span class="cms-label">指定攻略</span>
-        <div v-if="!refs.guides.length" class="cms-hint">目前沒有已發佈的攻略。</div>
-        <div v-else class="pick-list">
-          <label v-for="opt in refs.guides" :key="opt.id" class="cms-checkbox pick-item">
-            <input
-              type="checkbox"
-              :checked="block.config.guideIds.includes(opt.id)"
-              @change="toggle(block.config.guideIds, opt.id)"
-            />
-            {{ opt.label }}
+      <div class="cms-group">
+        <div class="cms-row">
+          <label class="cms-col cms-col--md">
+            <span class="cms-label">取數方式</span>
+            <select v-model="block.config.mode" class="cms-select">
+              <option value="latest">最新攻略</option>
+              <option value="manual">手動指定</option>
+            </select>
           </label>
+          <label class="cms-col cms-col--sm">
+            <span class="cms-label">顯示數量</span>
+            <span class="cms-input-wrap">
+              <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="12" />
+              <span class="cms-input-unit">篇</span>
+            </span>
+          </label>
+        </div>
+        <div v-if="block.config.mode === 'manual'" class="cms-field">
+          <span class="cms-label">指定攻略</span>
+          <div v-if="!refs.guides.length" class="cms-hint">目前沒有已發佈的攻略。</div>
+          <div v-else class="pick-list">
+            <label v-for="opt in refs.guides" :key="opt.id" class="cms-checkbox pick-item">
+              <input
+                type="checkbox"
+                :checked="block.config.guideIds.includes(opt.id)"
+                @change="toggle(block.config.guideIds, opt.id)"
+              />
+              {{ opt.label }}
+            </label>
+          </div>
         </div>
       </div>
     </template>
@@ -259,31 +293,47 @@ function col(side: 'left' | 'right') {
 
     <!-- 常見問題 -->
     <template v-else-if="block.type === 'faq'">
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">FAQ 分組</span>
-          <select v-model="block.config.groupId" class="cms-select">
-            <option value="">請選擇…</option>
-            <option v-for="opt in refs.faqGroups" :key="opt.id" :value="opt.id">{{ opt.label }}</option>
-          </select>
+      <div class="cms-group">
+        <div class="cms-field">
+          <span class="cms-label">FAQ 分組（可多選，依勾選順序顯示）</span>
+          <div v-if="!refs.faqGroups.length" class="cms-hint">目前沒有已發佈的 FAQ 分組。</div>
+          <div v-else class="pick-list">
+            <label v-for="opt in refs.faqGroups" :key="opt.id" class="cms-checkbox pick-item">
+              <input
+                type="checkbox"
+                :checked="block.config.groupIds.includes(opt.id)"
+                @change="toggle(block.config.groupIds, opt.id)"
+              />
+              {{ opt.label }}
+            </label>
+          </div>
           <span class="cms-hint">只列出已發佈的 FAQ 分組。</span>
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">顯示數量</span>
-          <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="20" />
-        </label>
+        </div>
+        <div class="cms-row">
+          <label class="cms-col cms-col--sm">
+            <span class="cms-label">顯示數量</span>
+            <span class="cms-input-wrap">
+              <input v-model.number="block.config.limit" class="cms-input" type="number" min="1" max="60" />
+              <span class="cms-input-unit">條</span>
+            </span>
+            <span class="cms-hint">所選分組合計最多顯示的問題數。</span>
+          </label>
+        </div>
       </div>
-      <div class="cms-row">
-        <label class="cms-col">
-          <span class="cms-label">更多連結類型</span>
-          <select v-model="block.config.moreLink.type" class="cms-select">
-            <option v-for="t in LINK_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
-          </select>
-        </label>
-        <label class="cms-col">
-          <span class="cms-label">更多連結目標</span>
-          <input v-model="block.config.moreLink.target" class="cms-input" type="text" placeholder="如 faq" />
-        </label>
+      <div class="cms-group">
+        <p class="cms-group-title">更多按鈕</p>
+        <div class="cms-row">
+          <label class="cms-col cms-col--md">
+            <span class="cms-label">連結類型</span>
+            <select v-model="block.config.moreLink.type" class="cms-select">
+              <option v-for="t in LINK_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+          </label>
+          <label class="cms-col">
+            <span class="cms-label">連結目標</span>
+            <input v-model="block.config.moreLink.target" class="cms-input" type="text" placeholder="如 faq" />
+          </label>
+        </div>
       </div>
     </template>
 
@@ -321,7 +371,7 @@ function col(side: 'left' | 'right') {
 
 <style scoped>
 .bf {
-  padding-top: 10px;
+  padding-top: 14px;
 }
 .sub-head {
   display: flex;
@@ -336,12 +386,12 @@ function col(side: 'left' | 'right') {
 .pick-list {
   max-height: 168px;
   overflow-y: auto;
-  padding: 8px 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  padding: 10px 12px;
+  background: #f5f7fa;
+  border-radius: var(--cms-radius-sm);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 .pick-item {
   font-size: 13px;
@@ -354,10 +404,10 @@ function col(side: 'left' | 'right') {
   flex-wrap: wrap;
 }
 .item-block {
-  padding: 10px;
-  margin-bottom: 10px;
-  border: 1px solid #eceef1;
-  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius-sm);
 }
 .it-icon {
   width: 170px;

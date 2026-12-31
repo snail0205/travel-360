@@ -68,6 +68,11 @@
     <section class="rail-section">
       <div class="container">
         <h2 class="rail-section__title">旅遊360 推薦</h2>
+        <!-- A7：來源過期時不輸出價格與成團狀態，改以中性文案提示 -->
+        <div v-if="stale" class="stale-notice" role="status">
+          <UIcon name="i-lucide-info" class="stale-notice__icon" />
+          <span>產品價格及成團狀態暫未能確認，請向門店查詢，價格以確認時為準。</span>
+        </div>
       </div>
 
       <div class="container rail-viewport">
@@ -92,8 +97,8 @@
             <div class="rail-card__body">
               <p class="rail-card__status" :class="statusClass(tour.status)">
                 <span class="rail-card__dot" aria-hidden="true" />
-                {{ tour.status }}
-                <span class="rail-card__date">{{ tour.nextDeparture }}</span>
+                {{ tour.status || '請向門店查詢' }}
+                <span v-if="tour.nextDeparture" class="rail-card__date">{{ tour.nextDeparture }}</span>
               </p>
 
               <h3 class="rail-card__title">{{ tour.title }}</h3>
@@ -101,8 +106,11 @@
               <div class="rail-card__foot">
                 <span class="rail-card__badge">{{ tour.badge }}</span>
                 <p class="rail-card__price">
-                  <strong>HK${{ tour.price.toLocaleString() }}</strong>
-                  <span>起</span>
+                  <template v-if="tour.price != null">
+                    <strong>HK${{ tour.price.toLocaleString() }}</strong>
+                    <span>起</span>
+                  </template>
+                  <span v-else class="rail-card__price-ask">請向門店查詢</span>
                 </p>
               </div>
             </div>
@@ -136,11 +144,68 @@
 </template>
 
 <script setup lang="ts">
-import { railPromos, railTours } from '~/data/tours'
+import { railPromos, railTours as builtinRailTours } from '~/data/tours'
+import type { RailTour } from '~/data/tours'
 import { railFaqGroups } from '~/data/faqs'
+import type { CmsTourCard } from '~/composables/useCmsTours'
 
 // 內容優先取 CMS 已發佈的 FAQ 分組（scope=rail），未初始化時回退內建問答
 const { groups: railFaqList } = useCmsFaq('rail', railFaqGroups)
+
+// 推薦產品：優先讀 CMS 已上架且帶「高鐵」服務標籤的產品，未初始化時回退內建高鐵目錄。
+// 來源過期（A7）時後端不輸出價格與成團狀態，卡片改以中性文案提示。
+const { tours: cmsTours, usingCms, stale } = useCmsTours()
+
+interface RailCardView {
+  id: string
+  imageUrl: string
+  title: string
+  /** 成團狀態文案；來源過期或缺資料時為空字串（前端顯示中性文案） */
+  status: string
+  /** 最近出發日期（DD/MM/YYYY） */
+  nextDeparture: string
+  badge: string
+  price: number | null
+}
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+function formatDepartDate(value: string | null): string {
+  if (!value) return ''
+  const matched = ISO_DATE.exec(value)
+  return matched ? `${matched[3]}/${matched[2]}/${matched[1]}` : value
+}
+
+function fromCms(card: CmsTourCard): RailCardView {
+  return {
+    id: card.id,
+    imageUrl: card.imageUrl,
+    title: card.title,
+    status: card.departStatusLabel ?? '',
+    nextDeparture: formatDepartDate(card.nearestDepartDate),
+    badge: card.badge || '高鐵團',
+    price: card.price
+  }
+}
+
+function fromBuiltin(tour: RailTour): RailCardView {
+  return {
+    id: tour.id,
+    imageUrl: tour.imageUrl,
+    title: tour.title,
+    status: tour.status,
+    nextDeparture: tour.nextDeparture,
+    badge: tour.badge,
+    price: tour.price
+  }
+}
+
+const railTours = computed<RailCardView[]>(() => {
+  if (usingCms.value) {
+    const list = cmsTours.value.filter(card => card.services.includes('高鐵')).map(fromCms)
+    if (list.length) return list
+  }
+  return builtinRailTours.map(fromBuiltin)
+})
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
 
@@ -166,8 +231,9 @@ function scrollTrack(el: HTMLElement | null, direction: 1 | -1) {
   el.scrollBy({ left: direction * el.clientWidth * 0.92, behavior: 'smooth' })
 }
 
-// 出發狀態配色：已成團（綠）／快將成團（橙）／尚餘少量（紅）
+// 出發狀態配色：已成團（綠）／快將成團（橙）／尚餘少量（紅）／未確認（灰）
 function statusClass(status: string) {
+  if (!status) return 'is-unknown'
   if (status.includes('已成團')) return 'is-confirmed'
   if (status.includes('尚餘')) return 'is-limited'
   return 'is-pending'
@@ -182,7 +248,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateBounds)
 })
 
-useHead({
+useHead(() => ({
   title: '高鐵系列 | 中國高鐵旅行團、純玩跨省線路 — 旅遊360',
   meta: [
     {
@@ -194,11 +260,11 @@ useHead({
     {
       type: 'application/ld+json',
       innerHTML: jsonLdGraph([
-        tourItemListSchema(siteUrl, '高鐵系列', railTours)
+        tourItemListSchema(siteUrl, '高鐵系列', railTours.value)
       ])
     }
   ]
-})
+}))
 </script>
 
 <style scoped>
@@ -393,6 +459,11 @@ useHead({
   color: #c2410c;
 }
 
+/* 未確認（來源過期或缺資料）：以中性灰呈現，不誤導成團狀態 */
+.rail-card__status.is-unknown {
+  color: var(--color-text-muted);
+}
+
 .rail-card__date {
   font-weight: 400;
   color: var(--color-text-muted);
@@ -445,6 +516,34 @@ useHead({
 .rail-card__price span {
   font-size: 0.8125rem;
   color: var(--color-text-muted);
+}
+
+/* A7：價格未能確認時的中性文案 */
+.rail-card__price-ask {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* A7：來源過期提示條 */
+.stale-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #f0d9b8;
+  border-radius: 10px;
+  background: #fdf6ec;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: #8a5a1f;
+}
+
+.stale-notice__icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: #c07f2f;
 }
 
 /* ===== 兩側翻頁箭頭 ===== */

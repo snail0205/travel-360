@@ -160,7 +160,7 @@ watch(
 }
 
 .rte-editor :deep(a) {
-  color: #2563eb;
+  color: var(--cms-brand);
   text-decoration: underline;
 }
 </style>

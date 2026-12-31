@@ -4,10 +4,14 @@
  * 來源：從既有前台硬編碼版面抽取（方案 §579 埋點），先落成常量文件，再由 seed-content.ts
  * 灌入 pages 表；前台在 CMS 未初始化 / 未發佈時回退到這裡的同一份文案，確保視覺一致。
  *
+ * 2026 改版：頁面統一改用區塊文檔，下面的文案仍以舊結構化格式維護（可讀性好、改文案不必
+ * 手寫 blocks 陣列），模組載入時由 legacyPageToBlocks() 轉成 BlocksPageDoc 輸出。
+ *
  * 注意：法務正文（privacy / terms）為人工校對後的版本，運營在後台修改後以庫為準。
  */
 
-import type { AboutPageDoc, LegalPageDoc, PageDoc } from '../../shared/cms/pages'
+import type { BlocksPageDoc, PageDoc } from '../../shared/cms/pages'
+import { legacyPageToBlocks } from '../../shared/cms/page-migrate'
 
 /** 富文本小工具：段落 / 無序列表 */
 const p = (...texts: string[]) => texts.map(t => `<p>${t}</p>`).join('')
@@ -17,7 +21,7 @@ const ul = (items: string[]) => `<ul>${items.map(i => `<li>${i}</li>`).join('')}
 // 關於我們（about）
 // ---------------------------------------------------------------------------
 
-export const aboutPage: AboutPageDoc = {
+export const aboutPage: BlocksPageDoc = legacyPageToBlocks({
   code: 'about-us',
   slug: 'about-us',
   template: 'about',
@@ -88,13 +92,13 @@ export const aboutPage: AboutPageDoc = {
     whatsappNumber: '85267374688',
     whatsappGreeting: '你好，我要諮詢'
   }
-}
+})
 
 // ---------------------------------------------------------------------------
 // 隱私政策（legal）
 // ---------------------------------------------------------------------------
 
-export const privacyPage: LegalPageDoc = {
+export const privacyPage: BlocksPageDoc = legacyPageToBlocks({
   code: 'privacy',
   slug: 'privacy',
   template: 'legal',
@@ -203,13 +207,13 @@ export const privacyPage: LegalPageDoc = {
       html: p('我們可能不時修訂本隱私政策，最新版本將於本網站公布，並註明更新日期。')
     }
   ]
-}
+})
 
 // ---------------------------------------------------------------------------
 // 用戶協議（legal）
 // ---------------------------------------------------------------------------
 
-export const termsPage: LegalPageDoc = {
+export const termsPage: BlocksPageDoc = legacyPageToBlocks({
   code: 'terms',
   slug: 'terms',
   template: 'legal',
@@ -333,7 +337,7 @@ export const termsPage: LegalPageDoc = {
       )
     }
   ]
-}
+})
 
 /** 依 code 取內建文案（前台回退用）；未知 code 返回 null */
 export function defaultPageDoc(code: string): PageDoc | null {
@@ -341,35 +345,4 @@ export function defaultPageDoc(code: string): PageDoc | null {
   if (code === 'privacy') return privacyPage
   if (code === 'terms') return termsPage
   return null
-}
-
-// ---------------------------------------------------------------------------
-// 回退合併：CMS 部分字段缺失時以內建文案補齊，避免前台讀空值
-// ---------------------------------------------------------------------------
-
-export function mergeAboutDoc(patch: Partial<AboutPageDoc> | null | undefined): AboutPageDoc {
-  if (!patch) return aboutPage
-  return {
-    ...aboutPage,
-    ...patch,
-    seo: { ...aboutPage.seo, ...(patch.seo ?? {}) },
-    hero: { ...aboutPage.hero, ...(patch.hero ?? {}) },
-    intro: { ...aboutPage.intro, ...(patch.intro ?? {}) },
-    milestones: { ...aboutPage.milestones, ...(patch.milestones ?? {}) },
-    journey: { ...aboutPage.journey, ...(patch.journey ?? {}) },
-    cta: { ...aboutPage.cta, ...(patch.cta ?? {}) }
-  }
-}
-
-export function mergeLegalDoc(
-  base: LegalPageDoc,
-  patch: Partial<LegalPageDoc> | null | undefined
-): LegalPageDoc {
-  if (!patch) return base
-  return {
-    ...base,
-    ...patch,
-    seo: { ...base.seo, ...(patch.seo ?? {}) },
-    sections: Array.isArray(patch.sections) && patch.sections.length ? patch.sections : base.sections
-  }
 }

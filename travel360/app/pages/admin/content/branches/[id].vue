@@ -201,8 +201,10 @@ async function remove() {
 // ---------------------------------------------------------------------------
 
 const mediaOpen = ref(false)
+const mediaMax = ref(false)
 const mediaList = ref<MediaItem[]>([])
 const mediaQ = ref('')
+let mediaTimer: ReturnType<typeof setTimeout> | null = null
 
 async function loadMedia() {
   const res = await $fetch<{ data: { items: MediaItem[] } }>('/api/admin/media', {
@@ -210,10 +212,19 @@ async function loadMedia() {
   })
   mediaList.value = res.data.items
 }
+/** 關鍵字即時篩選：輸入停頓後才請求，不再需要「搜尋」按鈕 */
+function onMediaSearch() {
+  if (mediaTimer) clearTimeout(mediaTimer)
+  mediaTimer = setTimeout(() => { void loadMedia() }, 250)
+}
 function openMedia() {
+  mediaMax.value = false
   mediaOpen.value = true
   void loadMedia()
 }
+onBeforeUnmount(() => {
+  if (mediaTimer) clearTimeout(mediaTimer)
+})
 function pickMedia(item: MediaItem) {
   doc.value.image = item.url
   if (!doc.value.imageAlt && item.alt) doc.value.imageAlt = item.alt
@@ -242,9 +253,6 @@ onMounted(load)
     <div class="cms-page-head">
       <div>
         <h1 class="cms-page-title">{{ loading ? '載入中…' : (doc.name || '分行') }}</h1>
-        <p class="cms-page-sub">
-          代碼 <code>{{ code || '—' }}</code>　·　前台路徑 /branches
-        </p>
       </div>
       <div class="status">
         <NuxtLink class="cms-btn cms-btn--sm" to="/admin/content/branches">返回列表</NuxtLink>
@@ -272,13 +280,14 @@ onMounted(load)
           <span class="cms-badge" :class="isPublished ? 'cms-badge--published' : 'cms-badge--draft'">
             {{ isPublished ? '已發佈' : '草稿' }}
           </span>
-          <span class="cms-badge cms-badge--muted">v{{ version }}</span>
           <button class="cms-btn cms-btn--primary" :disabled="busy || !dirty" @click="saveDraft()">
             {{ busy ? '處理中…' : '儲存草稿' }}
           </button>
           <button class="cms-btn" :disabled="busy" @click="publish">發佈</button>
           <button class="cms-btn" :disabled="busy || !isPublished" @click="retract">撤回</button>
           <button class="cms-btn cms-btn--danger" :disabled="busy" @click="remove">刪除</button>
+          <VersionHistory :api-base="`/api/admin/entities/branches/${id}`" :dirty="dirty" @rolled-back="load" />
+          <SchedulePublish :api-base="`/api/admin/entities/branches/${id}`" :dirty="dirty" :before-schedule="() => saveDraft(false)" />
           <span v-if="dirty" class="dirty">有未儲存的修改</span>
           <span class="meta">上次發佈：{{ fmtTime(publishedAt) }}　·　最近儲存：{{ fmtTime(updatedAt) }}</span>
         </div>
@@ -357,21 +366,35 @@ onMounted(load)
 
     <!-- 素材庫彈窗 -->
     <div v-if="mediaOpen" class="media-modal" @click.self="mediaOpen = false">
-      <div class="media-box">
+      <div class="media-box" :class="{ 'is-max': mediaMax }">
         <div class="media-head">
+          <WindowLights
+            can-maximize
+            :maximized="mediaMax"
+            @close="mediaOpen = false"
+            @toggle-maximize="mediaMax = !mediaMax"
+          />
           <h3>選擇素材</h3>
-          <button class="cms-btn cms-btn--sm" @click="mediaOpen = false">關閉</button>
         </div>
-        <div class="cms-toolbar">
-          <input v-model="mediaQ" class="cms-input" type="text" placeholder="搜尋素材" @keydown.enter="loadMedia" />
-          <button class="cms-btn cms-btn--sm" @click="loadMedia">搜尋</button>
+        <div class="media-search">
+          <UIcon name="i-lucide-search" class="media-search-icon" />
+          <input
+            v-model="mediaQ"
+            class="cms-input"
+            type="search"
+            placeholder="搜尋素材"
+            @input="onMediaSearch"
+            @keydown.enter.prevent="loadMedia"
+          />
         </div>
-        <div v-if="!mediaList.length" class="cms-empty">沒有符合的素材</div>
-        <div v-else class="media-grid">
-          <button v-for="item in mediaList" :key="item.id" class="media-cell" @click="pickMedia(item)">
-            <img :src="item.url" :alt="item.alt || item.originalName || ''" />
-            <span class="media-name">{{ item.originalName || item.url }}</span>
-          </button>
+        <div class="media-body">
+          <div v-if="!mediaList.length" class="cms-empty">沒有符合的素材</div>
+          <div v-else class="media-grid">
+            <button v-for="item in mediaList" :key="item.id" class="media-cell" @click="pickMedia(item)">
+              <img :src="item.url" :alt="item.alt || item.originalName || ''" />
+              <span class="media-name">{{ item.originalName || item.url }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -445,61 +468,114 @@ code {
 .media-modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 60;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(3px);
 }
 
 .media-box {
+  display: flex;
+  flex-direction: column;
   width: min(880px, 92vw);
   max-height: 82vh;
-  overflow: auto;
+  overflow: hidden;
   background: #fff;
-  border-radius: 10px;
-  padding: 16px;
+  border: 1px solid var(--cms-line);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+}
+
+.media-box.is-max {
+  width: min(1280px, 96vw);
+  height: 92vh;
+  max-height: 92vh;
 }
 
 .media-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 12px;
+  padding: 13px 16px;
+  background: #f7f8fa;
+  border-bottom: 1px solid var(--cms-line);
+}
+
+.media-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cms-ink);
+}
+
+.media-search {
+  position: relative;
+  flex-shrink: 0;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--cms-line-soft);
+}
+
+.media-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 28px;
+  transform: translateY(-50%);
+  font-size: 15px;
+  color: #9ca3af;
+  pointer-events: none;
+}
+
+.media-search .cms-input {
+  padding-left: 32px;
+}
+
+.media-search .cms-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.media-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
 }
 
 .media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px;
-  margin-top: 10px;
 }
 
 .media-cell {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius-sm);
   padding: 6px;
   background: #fff;
   cursor: pointer;
   text-align: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .media-cell:hover {
-  border-color: #2563eb;
+  border-color: var(--cms-brand);
+  background: #f7fdfa;
 }
 
 .media-cell img {
   width: 100%;
   height: 90px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .media-name {
   display: block;
   margin-top: 4px;
   font-size: 11px;
-  color: #6b7280;
+  color: var(--cms-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

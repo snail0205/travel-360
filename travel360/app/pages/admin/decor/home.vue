@@ -1,21 +1,13 @@
 <script setup lang="ts">
 /**
- * 首頁裝修（/admin/decor/home）：編輯首頁區塊順序與配置，保存草稿 / 發佈 / 撤回。
+ * 首頁 Page Builder（/admin/decor/home，全屏三欄）。
+ * 原「首頁裝修」與「首頁 Banner」已合併到這個入口：
+ * 頂欄切換「頁面區塊」與「Banner 管理」，兩者共用同一份首頁配置。
  */
-definePageMeta({ layout: 'admin' })
-useHead({ title: '首頁裝修 | 旅遊360 CMS' })
+definePageMeta({ layout: 'editor' })
+useHead({ title: '首頁 | 旅遊360 CMS' })
 </script>
 
 <template>
-  <div class="cms-page">
-    <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">首頁裝修</h1>
-        <p class="cms-page-sub">
-          調整前台首頁的區塊順序與內容；區塊可控制裝置（PC / 手機）與啟用狀態，發佈後才對外生效。
-        </p>
-      </div>
-    </div>
-    <HomeEditor />
-  </div>
+  <HomePageBuilder />
 </template>

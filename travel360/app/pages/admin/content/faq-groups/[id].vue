@@ -59,7 +59,7 @@ function normalizeFaqDoc(raw: unknown, fallbackCode: string, fallbackScope: FaqS
   const source = (raw ?? {}) as Partial<FaqGroupDoc> & { items?: unknown }
   const rawItems = Array.isArray(source.items) ? source.items : []
   const items: FaqItemDoc[] = rawItems.map((rawItem, index) => {
-    const item = (rawItem ?? {}) as Record<string, unknown>
+    const item = (rawItem ?? {}) as unknown as Record<string, unknown>
     const answer = Array.isArray(item.a)
       ? item.a.filter((v): v is string => typeof v === 'string')
       : typeof item.a === 'string'
@@ -257,9 +257,7 @@ onMounted(load)
     <div class="cms-page-head">
       <div>
         <h1 class="cms-page-title">{{ loading ? '載入中…' : (doc.category || 'FAQ 分組') }}</h1>
-        <p class="cms-page-sub">
-          代碼 <code>{{ code || '—' }}</code>　·　顯示位置 {{ FAQ_SCOPES.find(s => s.value === doc.scope)?.label }}
-        </p>
+        <p class="cms-page-sub">{{ FAQ_SCOPES.find(s => s.value === doc.scope)?.label }}</p>
       </div>
       <div class="status">
         <NuxtLink class="cms-btn cms-btn--sm" to="/admin/content/faq-groups">返回列表</NuxtLink>
@@ -287,13 +285,14 @@ onMounted(load)
           <span class="cms-badge" :class="isPublished ? 'cms-badge--published' : 'cms-badge--draft'">
             {{ isPublished ? '已發佈' : '草稿' }}
           </span>
-          <span class="cms-badge cms-badge--muted">v{{ version }}</span>
           <button class="cms-btn cms-btn--primary" :disabled="busy || !dirty" @click="saveDraft()">
             {{ busy ? '處理中…' : '儲存草稿' }}
           </button>
           <button class="cms-btn" :disabled="busy" @click="publish">發佈</button>
           <button class="cms-btn" :disabled="busy || !isPublished" @click="retract">撤回</button>
           <button class="cms-btn cms-btn--danger" :disabled="busy" @click="remove">刪除</button>
+          <VersionHistory :api-base="`/api/admin/entities/faq-groups/${id}`" :dirty="dirty" @rolled-back="load" />
+          <SchedulePublish :api-base="`/api/admin/entities/faq-groups/${id}`" :dirty="dirty" :before-schedule="() => saveDraft(false)" />
           <span v-if="dirty" class="dirty">有未儲存的修改</span>
           <span class="meta">上次發佈：{{ fmtTime(publishedAt) }}　·　最近儲存：{{ fmtTime(updatedAt) }}</span>
         </div>

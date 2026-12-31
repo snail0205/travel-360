@@ -6,25 +6,31 @@
         :key="banner.id"
         class="slide"
         :class="{ active: idx === current }"
+        :data-cms-banner-id="editable ? String(banner.id) : undefined"
       >
         <template v-if="idx === current">
           <!-- 有設定連結時整張海報可點擊 -->
           <component
-            :is="banner.to ? 'NuxtLink' : 'div'"
+            :is="banner.to && !editable ? 'NuxtLink' : 'div'"
             :to="banner.to || undefined"
             class="slide__media"
+            @click="onSlideClick(banner)"
           >
-            <!-- 底層：同一張海報放大模糊，僅在行動端用來填滿容器（純裝飾） -->
+            <!-- 底層：同一張海報放大模糊，僅在行動端用來填滿容器（純裝飾）。
+                 這張圖在行動端是 LCP 元素，且經 blur(18px) 處理，低畫質完全看不出差異，
+                 故只給小尺寸 + 低品質，把 LCP 的下載量壓到最低。 -->
             <NuxtImg
               class="slide__bg"
               :src="banner.image"
               alt=""
               aria-hidden="true"
               format="webp"
-              :width="1536"
-              :height="439"
-              sizes="xs:100vw sm:100vw md:100vw lg:100vw xl:100vw xxl:100vw"
+              quality="30"
+              :width="320"
+              :height="91"
+              sizes="xs:100vw"
               loading="eager"
+              fetchpriority="high"
             />
             <!-- 前景：海報本體 -->
             <NuxtImg
@@ -51,15 +57,26 @@
           class="indicator"
           :class="{ active: idx === current }"
           :aria-label="banner.title"
+          :data-cms-allow-click="editable ? '' : undefined"
           @click="current = idx"
         />
       </div>
 
       <!-- 上一張 / 下一張（左右垂直居中、透明背景） -->
-      <button class="hero-nav hero-nav--prev" aria-label="上一張" @click="prev">
+      <button
+        class="hero-nav hero-nav--prev"
+        aria-label="上一張"
+        :data-cms-allow-click="editable ? '' : undefined"
+        @click="prev"
+      >
         <UIcon name="i-lucide-chevron-left" />
       </button>
-      <button class="hero-nav hero-nav--next" aria-label="下一張" @click="next">
+      <button
+        class="hero-nav hero-nav--next"
+        aria-label="下一張"
+        :data-cms-allow-click="editable ? '' : undefined"
+        @click="next"
+      >
         <UIcon name="i-lucide-chevron-right" />
       </button>
     </div>
@@ -78,29 +95,55 @@ import { banners as staticBanners } from '~/data/tours'
 type HeroSlide = { id: string | number; image: string; title: string; to?: string | null }
 
 const props = withDefaults(
-  defineProps<{ banners?: HeroSlide[] }>(),
-  { banners: () => [] }
+  defineProps<{
+    banners?: HeroSlide[]
+    /** 後台編輯器畫布模式：暫停自動輪播、阻擋跳轉與埋點、給幻燈片加 data-cms-banner-id */
+    editable?: boolean
+  }>(),
+  { banners: () => [], editable: false }
 )
 
 const slides = computed<HeroSlide[]>(() => (props.banners.length ? props.banners : staticBanners))
 
+const track = useTrack()
+
+/** 海報點擊：僅在設定了連結時上報 banner_click；畫布模式不上報、不跳轉 */
+function onSlideClick(banner: HeroSlide) {
+  if (props.editable || !banner.to) return
+  track.bannerClick({ target: String(banner.id), href: banner.to, extra: { banner_title: banner.title } })
+}
+
 const current = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
+
+function startTimer() {
+  if (timer || props.editable) return
+  timer = setInterval(() => {
+    if (slides.value.length < 2) return
+    current.value = (current.value + 1) % slides.value.length
+  }, 5000)
+}
+function stopTimer() {
+  if (timer) {
+    clearInterval(timer)
+    timer = undefined
+  }
+}
 
 // 來源切換（例如預覽草稿）時，避免索引越界
 watch(() => slides.value.length, (len) => {
   if (current.value >= len) current.value = 0
 })
 
-onMounted(() => {
-  timer = setInterval(() => {
-    current.value = (current.value + 1) % slides.value.length
-  }, 5000)
+// 畫布模式：暫停自動輪播，讓營運能穩定點選要更換的幻燈片
+watch(() => props.editable, (editable) => {
+  if (editable) stopTimer()
+  else startTimer()
 })
 
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-})
+onMounted(startTimer)
+
+onUnmounted(stopTimer)
 
 // 手動切換上一張 / 下一張
 function prev() {
@@ -111,12 +154,14 @@ function next() {
   current.value = (current.value + 1) % slides.value.length
 }
 
-// 移動端：支援左右滑動切換
+// 移動端：支援左右滑動切換（畫布模式停用，避免與編輯手勢衝突）
 let touchStartX = 0
 function onTouchStart(e: TouchEvent) {
+  if (props.editable) return
   touchStartX = e.changedTouches[0]?.clientX ?? 0
 }
 function onTouchEnd(e: TouchEvent) {
+  if (props.editable) return
   const dx = (e.changedTouches[0]?.clientX ?? 0) - touchStartX
   if (Math.abs(dx) < 40) return
   if (dx > 0) prev()

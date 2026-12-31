@@ -12,13 +12,14 @@
           <NuxtLink
             v-for="guide in guides"
             :key="guide.id"
-            :to="`/guide/${guide.id}`"
+            :to="`/guide/${guide.slug ?? guide.id}`"
             class="guide-card"
           >
             <div class="guide-card__cover">
               <NuxtImg
                 :src="guide.imageUrl"
                 :alt="guide.title"
+                format="webp"
                 width="360"
                 height="240"
                 sizes="xs:80vw sm:320px lg:360px"
@@ -61,7 +62,7 @@
 // 只依賴卡片實際用到的欄位，內建攻略與 CMS 攻略卡片皆可傳入
 defineProps<{
   title: string
-  guides: { id: string; imageUrl: string; title: string; summary: string }[]
+  guides: { id: string; slug?: string; imageUrl: string; title: string; summary: string }[]
 }>()
 
 const trackEl = ref<HTMLElement | null>(null)

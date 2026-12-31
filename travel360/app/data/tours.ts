@@ -66,6 +66,9 @@ export interface ShortTour {
   price: number
 }
 
+/** 卡片展示型別：內建資料與 CMS 資料皆可滿足；price 可為 null（來源過期時改以中性文案呈現） */
+export type TourCardView = Omit<ShortTour, 'price'> & { price: number | null }
+
 // 说明：封面图自带海报文字与价格，故不再叠加 HTML 文案。
 // 8 张封面图规格一致（1600×1183 / 818×606，约 1.35:1）。
 export const shortTours: ShortTour[] = [

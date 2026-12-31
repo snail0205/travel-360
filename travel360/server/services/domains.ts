@@ -84,20 +84,23 @@ export const ENTITY_DOMAINS: Record<EntityType, EntityDomain> = {
       return out
     },
     normalizeDraft(doc) {
-      // 法務模板（legal）的章節正文允許富文本，統一在入庫前做白名單清洗
-      if (doc.template !== 'legal' || !Array.isArray(doc.sections)) return doc
-      const sections = (doc.sections as unknown[])
-        .filter(s => s && typeof s === 'object' && !Array.isArray(s))
-        .map(s => {
-          const row = s as Record<string, unknown>
+      // 區塊文檔的富文本欄位（paragraph / quote 的 html）統一在入庫前做白名單清洗
+      const out: Record<string, unknown> = { ...doc }
+      if (Array.isArray(doc.blocks)) {
+        out.blocks = doc.blocks.map((item) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+          const row = item as Record<string, unknown>
+          if (row.type !== 'paragraph' && row.type !== 'quote') return row
           return { ...row, html: sanitizeRichText(row.html) }
         })
-      return { ...doc, sections }
+      }
+      return out
     },
     cacheTags(id, doc) {
-      // page-code 供前台按 code 讀取的接口拼快取 key（無需先查出 id）
+      // page-code 供前台按 code 讀取的接口拼快取 key（無需先查出 id）；
+      // page-list 供前台動態路由按 slug 讀取的接口失效（新增頁面前無法得知 code）
       const code = asString(doc.code)
-      return [`page:${id}`, ...(code ? [`page-code:${code}`] : []), 'menu', 'footer', 'sitemap']
+      return [`page:${id}`, ...(code ? [`page-code:${code}`] : []), 'page-list', 'menu', 'footer', 'sitemap']
     }
   },
   destinations: {
@@ -222,7 +225,7 @@ export const ENTITY_DOMAINS: Record<EntityType, EntityDomain> = {
 // 模块配置（global / nav / footer / home），整份草稿 / 发布
 // ---------------------------------------------------------------------------
 
-export const MODULE_KEYS = ['global', 'nav', 'footer', 'home'] as const
+export const MODULE_KEYS = ['global', 'nav', 'footer', 'home', 'search', 'seo'] as const
 export type ModuleKey = (typeof MODULE_KEYS)[number]
 
 export function isModuleKey(value: string): value is ModuleKey {
@@ -233,7 +236,9 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   global: '全局設定',
   nav: '導航菜單',
   footer: '頁腳',
-  home: '首頁裝修'
+  home: '首頁裝修',
+  search: '站內搜索',
+  seo: 'SEO / GEO 設定'
 }
 
 /** 模块发布/撤回时失效的缓存标签（nav 用 menu，footer 用 footer 等，与方案 §6.3 一致） */
@@ -241,5 +246,7 @@ export const MODULE_CACHE_TAGS: Record<ModuleKey, string[]> = {
   global: ['global'],
   nav: ['menu'],
   footer: ['footer'],
-  home: ['home', 'sitemap']
+  home: ['home', 'sitemap'],
+  search: ['search'],
+  seo: ['seo']
 }

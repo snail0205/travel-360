@@ -26,3 +26,26 @@ Thumbs.db
 .fleet/
 .vscode/*
 !.vscode/extensions.json
+
+# 办公文档与设计源文件（不进仓库、不参与部署）
+*.docx
+*.pptx
+*.pdf
+*.xlsx
+*.miora
+
+# 本地产出：设计稿 / 审计截图 / 报告构建 / 临时工作区
+.report_review/
+.workbuddy/
+.cms-research/
+.screenshots/
+.v16-work/
+browser-audit/
+manual_build/
+report_build/
+portal-icons/
+travel-360/
+FUSON门户_系统界面概念示意图.*
+
+# 本地撰写的说明文档
+旅游360_CMS_系统介绍与操作手册*.md

@@ -243,6 +243,12 @@
       </aside>
 
       <section class="results" aria-label="產品列表">
+        <!-- A7：來源過期時不輸出價格與成團狀態，改以中性文案提示 -->
+        <div v-if="stale" class="stale-notice" role="status">
+          <UIcon name="i-lucide-info" class="stale-notice__icon" />
+          <span>產品價格及成團狀態暫未能確認，請向門店查詢，價格以確認時為準。</span>
+        </div>
+
         <!-- 結果工具欄 -->
         <div class="results-toolbar">
           <button type="button" class="filter-trigger" @click="mobileFiltersOpen = true">
@@ -258,6 +264,9 @@
             <UIcon name="i-lucide-chevron-down" class="sort-control__caret" />
           </label>
         </div>
+
+        <!-- 價格免責聲明（CMS global.priceDisclaimer，未填時用預設文案） -->
+        <p v-if="priceDisclaimer" class="price-disclaimer">{{ priceDisclaimer }}</p>
 
         <!-- 三列卡片網格（每頁 3 x 3） -->
         <div v-if="filteredTours.length" class="product-grid">
@@ -282,17 +291,20 @@
 
             <div class="card-body">
               <h3 class="card-title">{{ tour.title }}</h3>
-              <p class="card-meta">{{ tour.destination }} · {{ tour.days }}天 · {{ tour.tourCode }}</p>
+              <p class="card-meta">{{ tour.destination || tour.categoryName }} · {{ tour.days }}天 · {{ tour.tourCode }}</p>
               <p class="card-rating">
                 <UIcon name="i-lucide-star" class="card-rating__star" />
                 <span>{{ tour.rating.toFixed(1) }}</span>
               </p>
               <div class="card-foot">
                 <p class="card-price">
-                  <strong>HK${{ tour.price.toLocaleString() }}</strong>
-                  <span>/位</span>
+                  <template v-if="tour.price != null">
+                    <strong>HK${{ tour.price.toLocaleString() }}</strong>
+                    <span>/位</span>
+                  </template>
+                  <span v-else class="card-price__ask">請向門店查詢</span>
                 </p>
-                <span class="card-points">+{{ tour.points }} 積分</span>
+                <span v-if="tour.points != null" class="card-points">+{{ tour.points }} 積分</span>
               </div>
             </div>
           </NuxtLink>
@@ -339,7 +351,8 @@
 <script setup lang="ts">
 import { today, getLocalTimeZone, type CalendarDate } from '@internationalized/date'
 import type { AccordionItem, BreadcrumbItem } from '@nuxt/ui'
-import { catalogTours, type CatalogTour, type CatalogCategory } from '~/data/tours'
+import type { CatalogCategory } from '~/data/tours'
+import type { CmsTourCard } from '~/composables/useCmsTours'
 
 const CATEGORY_TABS: { value: CatalogCategory | 'all', label: string }[] = [
   { value: 'all', label: '全部' },
@@ -378,6 +391,16 @@ const PRICE_BOUNDS = { min: 0, max: 6000 }
 
 // ===== 路由查詢初始化：/category?cat=... 或 /category?tour=CHY140 =====
 const route = useRoute()
+const track = useTrack()
+
+// 價格免責聲明：讀 CMS global.priceDisclaimer；後台未填時使用中性預設文案
+const { global: cmsGlobal } = useCmsChrome()
+const DEFAULT_PRICE_DISCLAIMER = '以上價格僅供參考，實際價格及團期以門店確認為準，如有調整恕不另行通知。'
+const priceDisclaimer = computed(() => cmsGlobal.value?.priceDisclaimer?.trim() || DEFAULT_PRICE_DISCLAIMER)
+
+// CMS 已發佈產品列表（未初始化時回退內建目錄）；stale 表示來源過期，價格 / 成團狀態改以中性文案呈現
+const { tours: cmsTours, stale } = useCmsTours()
+
 const highlightedTourId = ref('')
 const selectedCategories = ref<CatalogCategory[]>([])
 
@@ -389,12 +412,17 @@ function syncFromQuery() {
 
   // ?tour=CHY140：高亮並滾動到該行程，但仍顯示全部產品
   if (typeof tour === 'string') {
-    const target = catalogTours.find(item => item.id === tour)
+    const target = cmsTours.value.find(item => item.id === tour)
     if (target) highlightedTourId.value = target.id
   }
 
-  const validCat = typeof cat === 'string' && CATEGORY_OPTIONS.some(option => option.value === cat)
-  selectedCategories.value = validCat ? [cat as CatalogCategory] : []
+  // 未知的 cat（如已下線的 long-haul / ticket / visa）不靜默顯示全部，
+  // 保留為篩選值 → 結果為空並呈現空狀態（方案 §15.4）
+  if (typeof cat === 'string' && cat) {
+    selectedCategories.value = [cat as CatalogCategory]
+  } else {
+    selectedCategories.value = []
+  }
 }
 
 syncFromQuery()
@@ -448,9 +476,9 @@ const searchCategory = computed<CatalogCategory | 'all'>({
 // 目的地選項：跟隨目前分類範圍
 const destinationOptions = computed(() => {
   const scope = selectedCategories.value.length
-    ? catalogTours.filter(tour => selectedCategories.value.includes(tour.category))
-    : catalogTours
-  return [...new Set(scope.map(tour => tour.destination))]
+    ? cmsTours.value.filter(tour => selectedCategories.value.includes(tour.category as CatalogCategory))
+    : cmsTours.value
+  return [...new Set(scope.map(tour => tour.destination).filter(Boolean))]
 })
 
 // 切換分類後，清掉已經不存在的目的地選項
@@ -526,6 +554,7 @@ function resetAll() {
 
 function applySearch() {
   keyword.value = keyword.value.trim()
+  if (keyword.value) track.search(keyword.value, 'category-search')
 }
 
 // ===== 篩選與排序 =====
@@ -537,12 +566,12 @@ function matchDuration(days: number, option: string): boolean {
   return days >= 8
 }
 
-const filteredTours = computed<CatalogTour[]>(() => {
+const filteredTours = computed<CmsTourCard[]>(() => {
   const kw = keyword.value.trim().toLowerCase()
   const [minPrice, maxPrice] = priceRange.value
 
-  const list = catalogTours.filter((tour) => {
-    if (selectedCategories.value.length && !selectedCategories.value.includes(tour.category)) return false
+  const list = cmsTours.value.filter((tour) => {
+    if (selectedCategories.value.length && !selectedCategories.value.includes(tour.category as CatalogCategory)) return false
 
     if (kw) {
       const haystack = `${tour.title} ${tour.tourCode} ${tour.destination} ${tour.categoryName} ${tour.departureSchedule}`.toLowerCase()
@@ -550,17 +579,26 @@ const filteredTours = computed<CatalogTour[]>(() => {
     }
 
     if (selectedDestinations.value.length && !selectedDestinations.value.includes(tour.destination)) return false
-    if (tour.price < minPrice || tour.price > maxPrice) return false
+    // 價格未知（來源過期或缺價）時不做區間過濾，避免把無法確認的產品誤篩掉
+    if (tour.price != null && (tour.price < minPrice || tour.price > maxPrice)) return false
     if (selectedDurations.value.length && !selectedDurations.value.some(option => matchDuration(tour.days, option))) return false
     if (selectedServices.value.length && !selectedServices.value.some(service => tour.services.includes(service))) return false
     return true
   })
 
+  // 價格排序：無價格者一律排到最後
+  const byPrice = (dir: 1 | -1) => (a: CmsTourCard, b: CmsTourCard) => {
+    if (a.price == null && b.price == null) return 0
+    if (a.price == null) return 1
+    if (b.price == null) return -1
+    return (a.price - b.price) * dir
+  }
+
   switch (sortBy.value) {
     case 'price-asc':
-      return [...list].sort((a, b) => a.price - b.price)
+      return [...list].sort(byPrice(1))
     case 'price-desc':
-      return [...list].sort((a, b) => b.price - a.price)
+      return [...list].sort(byPrice(-1))
     case 'rating':
       return [...list].sort((a, b) => b.rating - a.rating)
     case 'days-asc':
@@ -588,6 +626,19 @@ watch(
   { deep: true }
 )
 
+// 篩選條件套用：上報 filter_apply（去抖動，避免滑桿拖動期間連續觸發）
+let filterTrackTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  [selectedCategories, selectedDestinations, selectedDurations, selectedServices, priceRange, sortBy],
+  () => {
+    if (filterTrackTimer) clearTimeout(filterTrackTimer)
+    filterTrackTimer = setTimeout(() => {
+      track.filterApply(selectedCategories.value[0] ?? 'all', 'category-filter')
+    }, 600)
+  },
+  { deep: true }
+)
+
 // 高亮行程若不在第一頁，先跳到它所在的頁再滾動
 function focusHighlightedTour() {
   if (!highlightedTourId.value) return
@@ -606,6 +657,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerup', clearActiveThumb)
+  if (filterTrackTimer) clearTimeout(filterTrackTimer)
   document.body.style.overflow = ''
 })
 
@@ -1089,6 +1141,27 @@ useHead(() => ({
   min-width: 0;
 }
 
+/* A7：來源過期提示 */
+.stale-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #f0d9b8;
+  border-radius: 10px;
+  background: #fdf6ec;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: #8a5a1f;
+}
+
+.stale-notice__icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: #c07f2f;
+}
+
 .results-toolbar {
   display: flex;
   align-items: center;
@@ -1105,6 +1178,13 @@ useHead(() => ({
 .results-count strong {
   font-weight: 700;
   color: var(--cat-text);
+}
+
+.price-disclaimer {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--cat-muted);
 }
 
 .sort-control {
@@ -1247,6 +1327,12 @@ useHead(() => ({
 
 .card-price span {
   font-size: 0.6875rem;
+  color: var(--cat-muted);
+}
+
+.card-price .card-price__ask {
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--cat-muted);
 }
 

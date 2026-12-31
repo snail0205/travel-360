@@ -116,15 +116,17 @@
 
 <script setup lang="ts">
 import type { BreadcrumbItem } from '@nuxt/ui'
+import type { ResolvedDestinationListItem } from '~~/server/repositories/destination'
 import {
-  destinations,
   destinationCategoryNames,
-  destinationFilters,
-  getDestinationTours
+  destinationFilters
 } from '~/data/destinations'
-import type { Destination, DestinationCategory } from '~/data/destinations'
+import type { DestinationCategory } from '~/data/destinations'
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
+
+// 內容優先取 CMS 已發佈的目的地清單，未初始化時回退內建資料
+const { destinations } = useCmsDestinations()
 
 const breadcrumbItems: BreadcrumbItem[] = [
   { label: '首頁', to: '/' },
@@ -135,35 +137,30 @@ const activeFilter = ref<DestinationCategory | 'all'>('all')
 
 const filteredDestinations = computed(() =>
   activeFilter.value === 'all'
-    ? destinations
-    : destinations.filter(destination => destination.category === activeFilter.value)
+    ? destinations.value
+    : destinations.value.filter(destination => destination.category === activeFilter.value)
 )
 
 const totalTours = computed(() =>
-  destinations.reduce((sum, destination) => sum + getDestinationTours(destination).length, 0)
+  destinations.value.reduce((sum, destination) => sum + destination.tourCount, 0)
 )
 
 function countOf(value: DestinationCategory | 'all'): number {
   return value === 'all'
-    ? destinations.length
-    : destinations.filter(destination => destination.category === value).length
-}
-
-function tourCount(destination: Destination): number {
-  return getDestinationTours(destination).length
+    ? destinations.value.length
+    : destinations.value.filter(destination => destination.category === value).length
 }
 
 /** 卡片底部資訊：有行程顯示行程數，否則退回亮點數 */
-function cardMeta(destination: Destination): string {
-  const count = tourCount(destination)
-  return count > 0
-    ? `共 ${count} 個精選行程`
-    : `${destination.highlights.length} 個必去亮點`
+function cardMeta(destination: ResolvedDestinationListItem): string {
+  return destination.tourCount > 0
+    ? `共 ${destination.tourCount} 個精選行程`
+    : `${destination.highlightsCount} 個必去亮點`
 }
 
 // 關鍵詞群：以站內目的地為基礎延伸長尾詞
 const hotKeywords = computed(() => {
-  const base = destinations.slice(0, 10).map(destination => `${destination.name}旅行團`)
+  const base = destinations.value.slice(0, 10).map(destination => `${destination.name}旅行團`)
   return [...base, '廣東短線', '中國長線', '亞洲系列', '高鐵團', '溫泉團']
 })
 

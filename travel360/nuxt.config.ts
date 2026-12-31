@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
@@ -13,7 +15,7 @@ export default defineNuxtConfig({
   // 圖片交付：輸出 webp、限制最大寬度，避免超大原圖拖慢 LCP
   image: {
     format: ['webp'],
-    quality: 78,
+    quality: 70,
     // 常見響應式斷點
     screens: {
       xs: 320,
@@ -22,7 +24,17 @@ export default defineNuxtConfig({
       lg: 1024,
       xl: 1280,
       xxl: 1536
-    }
+    },
+    // IPX 預設只給 60 秒快取（max-age=60），每次回訪都要重新下載縮圖；
+    // 縮圖 URL 自帶轉換參數（f_/q_/s_），同一 URL 內容固定，改為一年長快取。
+    ipx: {
+      fs: { maxAge: 31536000 }
+    } as Record<string, unknown>,
+    // 後台上傳的素材檔案存在 storage/media（由 /media/** 路由供應），不在 public/ 下。
+    // ipx 的檔案來源預設只讀 public，會讓 NuxtImg 產生的 /_ipx/.../media/<key> 一律 404；
+    // 這裡把該目錄也加入來源，並以 alias 把 /media/<key> 指回目錄根（storage/media/<key>）。
+    dirs: [fileURLToPath(new URL('./storage/media', import.meta.url))],
+    alias: { '/media': '/' }
   },
   css: ['~/assets/styles/main.css'],
   components: [
@@ -49,47 +61,18 @@ export default defineNuxtConfig({
       gscVerification: process.env.NUXT_PUBLIC_GSC_VERIFICATION || ''
     }
   },
-  // 預渲染首頁與 SEO / GEO 靜態端點：首頁為純靜態資料，預渲染後可直接以壓縮檔提供，
-  // 大幅降低首屏 HTML 傳輸量（230KB → 20KB br），同時輸出這些 SEO 檔案。
+  // 執行期 SSR：內容由 CMS 管理，首頁 / 目的地 / SEO / GEO 端點皆於運行期輸出，
+  // 不再於建置期預渲染固定清單——發佈後即時生效，無需重新建置；
+  // 資料層由 server/api/public/** 與 server/routes/** 以 defineCachedEventHandler（cache_tags 版本 key）快取。
   nitro: {
     // 建置時把 client 產物（JS / CSS 等靜態資源）預先壓縮成 gzip / br，
     // 由伺服器依 Accept-Encoding 直接回傳，避免未壓縮資源拖慢首屏傳輸。
-    compressPublicAssets: { gzip: true, brotli: true },
-    prerender: {
-      crawlLinks: false,
-      routes: [
-        '/',
-        '/destination',
-        '/destination/guangzhou',
-        '/destination/shenzhen',
-        '/destination/heyuan',
-        '/destination/jiangmen',
-        '/destination/huizhou',
-        '/destination/dongguan',
-        '/destination/qingyuan',
-        '/destination/guilin',
-        '/destination/beijing',
-        '/destination/changjiang',
-        '/destination/chongqing',
-        '/destination/xinjiang',
-        '/destination/jiangnan',
-        '/destination/jiuzhaigou',
-        '/destination/vietnam',
-        '/destination/japan',
-        '/destination/korea',
-        '/destination/nepal',
-        '/destination/egypt',
-        '/robots.txt',
-        '/sitemap.xml',
-        '/llms.txt',
-        '/llms-full.txt',
-        '/agents.md',
-        '/release.json',
-        '/SKILL.md',
-        '/.well-known/api-catalog',
-        '/.well-known/agent-skills/index.json'
-      ]
-    }
+    compressPublicAssets: { gzip: true, brotli: true }
+  },
+  routeRules: {
+    // public/images 下的靜態圖（Logo、圖示、預設海報）無 hash，Nitro 預設不帶 Cache-Control；
+    // 這批是長青素材，給 30 天快取避免每次回訪重抓。
+    '/images/**': { headers: { 'cache-control': 'public, max-age=2592000' } }
   },
   app: {
     head: {

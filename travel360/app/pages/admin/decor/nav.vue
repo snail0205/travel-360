@@ -10,12 +10,7 @@ useHead({ title: '導航菜單 | 旅遊360 CMS' })
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">導航菜單</h1>
-        <p class="cms-page-sub">
-          設定前台頂部導航的項目與子選單；支援兩級結構，可指向頁面、目的地、攻略、旅行團或外部連結。
-        </p>
-      </div>
+      <h1 class="cms-page-title">導航菜單</h1>
     </div>
 
     <NavEditor />

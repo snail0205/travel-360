@@ -10,12 +10,7 @@ useHead({ title: '頁腳 | 旅遊360 CMS' })
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">頁腳</h1>
-        <p class="cms-page-sub">
-          設定前台頁腳的分組與連結（如「關於我們」「客戶服務」「熱門目的地」），停用的分組或連結不會顯示。
-        </p>
-      </div>
+      <h1 class="cms-page-title">頁腳</h1>
     </div>
 
     <FooterEditor />

@@ -1,15 +1,18 @@
 /**
  * 全站數據埋點:
- * 1. 依 runtimeConfig 注入 GA4 / Meta Pixel（SSR 即輸出，無 ID 時不載入）
+ * 1. 依 runtimeConfig 注入 GA4 / Meta Pixel（SSR 即輸出，無 ID 時不載入第三方腳本）
  * 2. SPA 路由切換補發 page_view / PageView
- * 3. 全域事件委派: WhatsApp 點擊（whatsapp_click + Meta Contact）、電話點擊（tel_click）
+ * 3. 全域事件委派: WhatsApp 點擊（whatsapp_click + Meta Contact）、電話點擊（phone_click）
  *    以元素上的 data-track-placement 區分入口位置, tour 另帶 data-tour-code / data-tour-title / data-value
+ *
+ * 所有事件一律經 useTrack() 出口（業務說明書 §14）；帳號未接入時只輸出到控制台，介面不變。
  */
 export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig().public
   const ga4Id = String(config.ga4Id ?? '').trim()
   const pixelId = String(config.metaPixelId ?? '').trim()
 
+  // 帳號未確認前不注入任何第三方腳本
   if (ga4Id) {
     useHead({
       script: [
@@ -45,15 +48,17 @@ export default defineNuxtPlugin(() => {
     })
   }
 
-  if (!import.meta.client || (!ga4Id && !pixelId)) return
+  // 未接入帳號時仍掛載路由與點擊委派：事件輸出到控制台，便於逐入口驗證
+  if (!import.meta.client) return
 
   const router = useRouter()
+  const track = useTrack()
   let lastTrackedPath = ''
 
   function trackCurrentRoute(fullPath: string) {
     if (fullPath === lastTrackedPath) return
     lastTrackedPath = fullPath
-    trackPageView(fullPath)
+    track.pageView()
   }
 
   // 首次載入: 等頁面 load 完成後補一次 page_view（SSR 的 gtag config 已關閉自動 page_view）
@@ -70,7 +75,7 @@ export default defineNuxtPlugin(() => {
     window.setTimeout(() => trackCurrentRoute(to.fullPath), 0)
   })
 
-  // 全域點擊委派: 覆蓋站內所有 WhatsApp / 電話入口（含之後新增的連結）
+  // 全域點擊委派: 覆蓋站內所有 WhatsApp / 電話 / CTA 入口（含之後新增的連結）
   document.addEventListener('click', (event) => {
     const target = event.target as Element | null
     const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null
@@ -80,7 +85,7 @@ export default defineNuxtPlugin(() => {
     const dataset = anchor.dataset
 
     if (/api\.whatsapp\.com|wa\.me|whatsapp:/i.test(href)) {
-      trackWhatsAppClick({
+      track.whatsappClick({
         placement: dataset.trackPlacement || 'unknown',
         tourCode: dataset.tourCode,
         tourTitle: dataset.tourTitle,
@@ -91,7 +96,18 @@ export default defineNuxtPlugin(() => {
     }
 
     if (href.startsWith('tel:')) {
-      trackTelClick(href.replace(/^tel:/, ''), dataset.trackPlacement || 'unknown')
+      track.phoneClick(href.replace(/^tel:/, ''), dataset.trackPlacement || 'unknown')
+      return
+    }
+
+    // 一般 CTA：以 data-track-cta 標記（值為 CTA 識別）才上報
+    const cta = target?.closest?.('[data-track-cta]') as HTMLElement | null
+    if (cta) {
+      track.ctaClick({
+        placement: dataset.trackPlacement || 'cta',
+        target: cta.dataset.trackCta || undefined,
+        href
+      })
     }
   }, true)
 })

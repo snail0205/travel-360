@@ -215,12 +215,7 @@ onMounted(load)
 <template>
   <div class="cms-page">
     <div class="cms-page-head">
-      <div>
-        <h1 class="cms-page-title">Sitemap 與 301</h1>
-        <p class="cms-page-sub">
-          維護舊網址到新網址的重定向；前台命中「已啟用」的記錄時回應對應狀態碼，避免出現 404 與流量流失。
-        </p>
-      </div>
+      <h1 class="cms-page-title">Sitemap 與 301</h1>
       <div class="actions">
         <button class="cms-btn cms-btn--primary" @click="openCreate">＋ 新增重定向</button>
       </div>
