@@ -67,7 +67,13 @@ export default defineNuxtConfig({
   nitro: {
     // 建置時把 client 產物（JS / CSS 等靜態資源）預先壓縮成 gzip / br，
     // 由伺服器依 Accept-Encoding 直接回傳，避免未壓縮資源拖慢首屏傳輸。
-    compressPublicAssets: { gzip: true, brotli: true }
+    compressPublicAssets: { gzip: true, brotli: true },
+    // 富文本清洗用 sanitize-html（CJS），其依賴 htmlparser2@12 為 ESM-only。
+    // Vercel 的 Node 執行期不支援 CJS require() ESM，會拋 ERR_REQUIRE_ESM（本地 Node 支援故不報錯）。
+    // 這裡把兩者 inline 進 server bundle，執行期不再 require()，即不受該限制影響。
+    externals: {
+      inline: ['sanitize-html', 'htmlparser2']
+    }
   },
   routeRules: {
     // public/images 下的靜態圖（Logo、圖示、預設海報）無 hash，Nitro 預設不帶 Cache-Control；
